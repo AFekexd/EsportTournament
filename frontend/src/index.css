@@ -31,77 +31,76 @@
 }
 
 :root {
-  /* Authentic Esport Platform Palette — High-contrast Tactical Dark */
-  --background: 222 36% 7%;
-  /* ~#0B0F17 — deep tactical carbon */
-  --foreground: 210 20% 98%;
-  /* ~#F8FAFC — clean bright text */
+  /* Pollák Esport Palette — Deep Midnight Navy + Ice Steel Blue (from crest) */
+  --background: 215 44% 6%;
+  /* ~#090E16 — deep midnight navy */
+  --foreground: 210 25% 97%;
+  /* ~#F5F8FC — crisp bright white */
 
-  --card: 222 28% 11%;
-  /* ~#121824 — crisp surface panel */
-  --card-foreground: 210 20% 98%;
+  --card: 214 36% 10%;
+  /* ~#101824 — elevated slate-navy surface */
+  --card-foreground: 210 25% 97%;
 
-  --popover: 222 28% 11%;
-  --popover-foreground: 210 20% 98%;
+  --popover: 214 36% 10%;
+  --popover-foreground: 210 25% 97%;
 
-  --primary: 217 91% 60%;
-  /* ~#3B82F6 — electric cobalt primary */
-  --primary-foreground: 0 0% 100%;
+  --primary: 206 88% 58%;
+  /* ~#37A0F0 — Pollák crest ice-cobalt primary */
+  --primary-foreground: 215 44% 6%;
 
-  --secondary: 222 22% 16%;
-  /* ~#1A2232 — secondary container */
-  --secondary-foreground: 210 20% 98%;
+  --secondary: 214 28% 15%;
+  /* ~#1B2534 — subtle elevated container */
+  --secondary-foreground: 210 25% 97%;
 
-  --muted: 222 20% 18%;
-  /* ~#1E2738 */
-  --muted-foreground: 215 16% 65%;
-  /* ~#94A3B8 — high-contrast legible secondary */
+  --muted: 214 24% 17%;
+  --muted-foreground: 213 18% 64%;
+  /* ~#93A3B8 — legible cool steel secondary */
 
-  --accent: 188 94% 48%;
-  /* ~#06B6D4 — cyber cyan accent */
-  --accent-foreground: 222 36% 7%;
+  --accent: 202 92% 72%;
+  /* ~#76C8FC — crest ice-blue highlight */
+  --accent-foreground: 215 44% 6%;
 
-  --destructive: 0 84% 60%;
+  --destructive: 0 78% 58%;
   --destructive-foreground: 0 0% 100%;
 
-  --gold: 43 96% 56%;
-  /* ~#F59E0B — championship gold */
+  --gold: 42 94% 56%;
+  /* ~#F6B026 — championship gold */
 
-  --border: 220 20% 18%;
-  /* ~#222B38 — precise technical border */
-  --input: 220 20% 18%;
-  --ring: 217 91% 60%;
+  --border: 213 24% 18%;
+  /* ~#232E3D — clean hairline steel border */
+  --input: 213 24% 18%;
+  --ring: 206 88% 58%;
 
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
   /* Legacy color variables maintained for stability across existing views */
-  --color-bg-primary: hsl(222, 36%, 7%);
-  --color-bg-secondary: hsl(222, 28%, 11%);
-  --color-bg-tertiary: hsl(222, 22%, 16%);
-  --color-bg-elevated: hsl(222, 20%, 20%);
+  --color-bg-primary: hsl(215, 44%, 6%);
+  --color-bg-secondary: hsl(214, 36%, 10%);
+  --color-bg-tertiary: hsl(214, 28%, 15%);
+  --color-bg-elevated: hsl(214, 24%, 19%);
 
-  --color-border: hsl(220, 20%, 18%);
-  --color-border-light: hsl(220, 20%, 26%);
+  --color-border: hsl(213, 24%, 18%);
+  --color-border-light: hsl(213, 24%, 26%);
 
-  --color-text-primary: hsl(210, 20%, 98%);
-  --color-text-secondary: hsl(215, 16%, 65%);
-  --color-text-muted: hsl(215, 14%, 50%);
+  --color-text-primary: hsl(210, 25%, 97%);
+  --color-text-secondary: hsl(213, 18%, 64%);
+  --color-text-muted: hsl(213, 15%, 48%);
 
-  --color-primary: hsl(217, 91%, 60%);
-  --color-primary-hover: hsl(217, 91%, 68%);
-  --color-primary-glow: hsla(217, 91%, 60%, 0.25);
-  --color-primary-foreground: hsl(0, 0%, 100%);
+  --color-primary: hsl(206, 88%, 58%);
+  --color-primary-hover: hsl(206, 92%, 65%);
+  --color-primary-glow: hsla(206, 88%, 58%, 0.22);
+  --color-primary-foreground: hsl(215, 44%, 6%);
 
-  --color-accent: hsl(188, 94%, 48%);
-  --color-accent-hover: hsl(188, 94%, 58%);
+  --color-accent: hsl(202, 92%, 72%);
+  --color-accent-hover: hsl(202, 95%, 78%);
 
-  --color-success: hsl(142, 76%, 45%);
-  --color-warning: hsl(43, 96%, 56%);
-  --color-error: hsl(0, 84%, 60%);
-  --color-error-hover: hsl(0, 84%, 66%);
+  --color-success: hsl(146, 68%, 46%);
+  --color-warning: hsl(42, 94%, 56%);
+  --color-error: hsl(0, 78%, 58%);
+  --color-error-hover: hsl(0, 82%, 64%);
 
-  --gradient-primary: linear-gradient(135deg, hsl(217, 91%, 60%), hsl(188, 94%, 48%));
-  --gradient-accent: linear-gradient(135deg, hsl(188, 94%, 48%), hsl(217, 91%, 60%));
+  --gradient-primary: linear-gradient(135deg, hsl(206, 88%, 58%), hsl(202, 92%, 72%));
+  --gradient-accent: linear-gradient(135deg, hsl(202, 92%, 72%), hsl(206, 88%, 58%));
 
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);

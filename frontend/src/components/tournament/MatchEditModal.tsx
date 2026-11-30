@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   X,
   Save,
@@ -8,8 +8,10 @@ import {
   Trophy,
   Swords,
   Image as ImageIcon,
+  Users,
+  Check,
 } from "lucide-react";
-import type { Match } from "../../types";
+import type { Match, TournamentEntry } from "../../types";
 
 interface MatchEditModalProps {
   match: Match;
@@ -21,6 +23,12 @@ interface MatchEditModalProps {
     winnerUserId?: string;
     proof?: File;
   }) => void;
+  onUpdateParticipants?: (data: {
+    homeId: string | null;
+    awayId: string | null;
+  }) => Promise<void> | void;
+  entries?: TournamentEntry[];
+  isSoloTournament?: boolean;
   onReset?: () => void;
   onDelete?: () => void;
   isLoading?: boolean;
@@ -57,6 +65,9 @@ export function MatchEditModal({
   match,
   onClose,
   onSave,
+  onUpdateParticipants,
+  entries = [],
+  isSoloTournament,
   onReset,
   onDelete,
   isLoading,
@@ -76,7 +87,33 @@ export function MatchEditModal({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const solo = isSoloMatch(match);
+  const solo = isSoloTournament !== undefined ? isSoloTournament : isSoloMatch(match);
+  const initialHomeId = solo
+    ? match.homeUserId || match.homeUser?.id || ""
+    : match.homeTeamId || "";
+  const initialAwayId = solo
+    ? match.awayUserId || match.awayUser?.id || ""
+    : match.awayTeamId || "";
+
+  const [showParticipantsEditor, setShowParticipantsEditor] = useState(false);
+  const [editHomeId, setEditHomeId] = useState<string>(initialHomeId);
+  const [editAwayId, setEditAwayId] = useState<string>(initialAwayId);
+
+  const participantOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; name: string }> = [];
+    for (const entry of entries) {
+      const id = solo ? entry.userId || entry.user?.id : entry.teamId || entry.team?.id;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const name = solo
+        ? entry.user?.displayName || entry.user?.username || "Ismeretlen"
+        : entry.team?.name || "Ismeretlen";
+      list.push({ id, name });
+    }
+    return list;
+  }, [entries, solo]);
+
   const homeName = getParticipantName(match, "home");
   const awayName = getParticipantName(match, "away");
   const hasResult = match.status === "COMPLETED";
@@ -278,6 +315,87 @@ export function MatchEditModal({
                 </div>
               </div>
             </div>
+
+            {onUpdateParticipants && participantOptions.length > 0 && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowParticipantsEditor((prev) => !prev)}
+                  className="text-xs font-semibold text-primary hover:text-primary/80 flex items-center gap-1.5 transition-colors"
+                >
+                  <Users size={13} />
+                  {showParticipantsEditor
+                    ? "Résztvevők szerkesztésének elrejtése"
+                    : "Résztvevők módosítása (manuális)"}
+                </button>
+
+                {showParticipantsEditor && (
+                  <div className="mt-3 p-3.5 rounded-xl bg-secondary/50 border border-border space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-muted-foreground uppercase">
+                          Hazai
+                        </label>
+                        <select
+                          value={editHomeId}
+                          onChange={(e) => setEditHomeId(e.target.value)}
+                          className="w-full bg-secondary border border-border rounded-lg px-2.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                        >
+                          <option value="">— Üres / TBD —</option>
+                          {participantOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-muted-foreground uppercase">
+                          Vendég
+                        </label>
+                        <select
+                          value={editAwayId}
+                          onChange={(e) => setEditAwayId(e.target.value)}
+                          className="w-full bg-secondary border border-border rounded-lg px-2.5 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                        >
+                          <option value="">— Üres / TBD —</option>
+                          {participantOptions.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {editHomeId && editAwayId && editHomeId === editAwayId && (
+                      <p className="text-xs text-red-400">
+                        A hazai és vendég résztvevő nem lehet ugyanaz.
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={
+                          isLoading ||
+                          Boolean(editHomeId && editAwayId && editHomeId === editAwayId)
+                        }
+                        onClick={async () => {
+                          await onUpdateParticipants({
+                            homeId: editHomeId || null,
+                            awayId: editAwayId || null,
+                          });
+                          setShowParticipantsEditor(false);
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Check size={13} />
+                        Résztvevők mentése
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Score Inputs */}

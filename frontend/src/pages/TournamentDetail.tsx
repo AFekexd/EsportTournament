@@ -25,6 +25,7 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  GitBranch,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../hooks/useRedux";
 import { useAuth } from "../hooks/useAuth";
@@ -34,6 +35,8 @@ import {
   registerForTournament,
   unregisterFromTournament, // Imported
   generateBracket,
+  createManualBracket,
+  updateMatchParticipants,
   updateMatch,
   resetMatch,
   deleteMatch,
@@ -44,7 +47,12 @@ import {
 import { fetchMyTeams, fetchTeams } from "../store/slices/teamsSlice";
 import { searchUsers } from "../store/slices/usersSlice";
 import { TournamentStatusModal, TournamentEditModal } from "../components/admin";
-import { TournamentBracket, MatchEditModal } from "../components/tournament";
+import {
+  TournamentBracket,
+  MatchEditModal,
+  ManualBracketModal,
+} from "../components/tournament";
+import type { ManualBracketPayload } from "../components/tournament";
 import type { Match } from "../types";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModal } from "../components/common/ConfirmationModal";
@@ -213,6 +221,7 @@ export function TournamentDetailPage() {
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showManualBracketModal, setShowManualBracketModal] = useState(false);
   const [isStreamExpanded, setIsStreamExpanded] = useState(true);
   const [showMatchModal, setShowMatchModal] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
@@ -459,6 +468,49 @@ export function TournamentDetailPage() {
       dispatch(fetchTournament(currentTournament.id));
     } catch (err) {
       console.error("Failed to generate bracket:", err);
+    }
+  };
+
+  const handleCreateManualBracket = async (payload: ManualBracketPayload) => {
+    if (!currentTournament) return;
+
+    try {
+      await dispatch(
+        createManualBracket({
+          tournamentId: currentTournament.id,
+          ...payload,
+        }),
+      ).unwrap();
+      toast.success("Manuális bracket sikeresen létrehozva!");
+      setShowManualBracketModal(false);
+      dispatch(fetchTournament(currentTournament.id));
+    } catch (err: any) {
+      console.error("Failed to create manual bracket:", err);
+      toast.error(err?.message || "Nem sikerült létrehozni a manuális bracketet");
+    }
+  };
+
+  const handleUpdateMatchParticipants = async (data: {
+    homeId: string | null;
+    awayId: string | null;
+  }) => {
+    if (!selectedMatch) return;
+
+    try {
+      const updated = await dispatch(
+        updateMatchParticipants({
+          matchId: selectedMatch.id,
+          ...data,
+        }),
+      ).unwrap();
+      setSelectedMatch(updated);
+      toast.success("Mérkőzés résztvevői frissítve!");
+      if (currentTournament) {
+        dispatch(fetchTournament(currentTournament.id));
+      }
+    } catch (err: any) {
+      console.error("Failed to update match participants:", err);
+      toast.error(err?.message || "Nem sikerült módosítani a résztvevőket");
     }
   };
 
@@ -1411,27 +1463,45 @@ export function TournamentDetailPage() {
                 {(user?.role === "ADMIN" || user?.role === "ORGANIZER") && (
                   <>
                     {!currentTournament.matches?.length ? (
-                      <button
-                        className={`btn btn-primary btn-sm ${!isQualifierFinished
-                          ? "opacity-50 cursor-not-allowed"
-                          : ""
-                          }`}
-                        onClick={
-                          isQualifierFinished
-                            ? handleGenerateBracket
-                            : undefined
-                        }
-                        disabled={!isQualifierFinished}
-                        title={
-                          !isQualifierFinished
-                            ? "A selejtező még nem fejeződött be. Minden résztvevőnek le kell játszania a kötelező meccsszámot."
-                            : "Automatikusan generálja a bracketet a résztvevők alapján"
-                        }
-                      >
-                        Bracket generálása
-                      </button>
+                      <>
+                        <button
+                          className={`btn btn-primary btn-sm ${!isQualifierFinished
+                            ? "opacity-50 cursor-not-allowed"
+                            : ""
+                            }`}
+                          onClick={
+                            isQualifierFinished
+                              ? handleGenerateBracket
+                              : undefined
+                          }
+                          disabled={!isQualifierFinished}
+                          title={
+                            !isQualifierFinished
+                              ? "A selejtező még nem fejeződött be. Minden résztvevőnek le kell játszania a kötelező meccsszámot."
+                              : "Automatikusan generálja a bracketet a résztvevők alapján"
+                          }
+                        >
+                          Bracket generálása
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                          onClick={() => setShowManualBracketModal(true)}
+                          title="Egyedi, manuális párosítások összeállítása"
+                        >
+                          <GitBranch size={14} />
+                          Manuális bracket
+                        </button>
+                      </>
                     ) : (
                       <>
+                        <button
+                          className="btn btn-secondary btn-sm flex items-center gap-1.5"
+                          onClick={() => setShowManualBracketModal(true)}
+                          title="Bracket újbóli összeállítása manuálisan"
+                        >
+                          <GitBranch size={14} />
+                          Manuális bracket
+                        </button>
                         <button
                           className="btn btn-warning btn-sm"
                           onClick={() => {
@@ -1913,11 +1983,24 @@ export function TournamentDetailPage() {
               setUploadProgress(0);
             }}
             onSave={handleMatchUpdate}
+            onUpdateParticipants={handleUpdateMatchParticipants}
+            entries={currentTournament.entries || []}
+            isSoloTournament={requiredTeamSize === 1}
             onReset={handleMatchReset}
             onDelete={handleMatchDelete}
             isLoading={updateLoading}
             uploadProgress={uploadProgress}
             isAdmin={user?.role === "ADMIN"}
+          />
+        )}
+
+        {/* Manual Bracket Modal */}
+        {showManualBracketModal && currentTournament && (
+          <ManualBracketModal
+            tournament={currentTournament}
+            onClose={() => setShowManualBracketModal(false)}
+            onSave={handleCreateManualBracket}
+            isLoading={updateLoading}
           />
         )}
         <ConfirmationModal

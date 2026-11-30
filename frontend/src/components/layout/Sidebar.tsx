@@ -34,46 +34,49 @@ interface NavItem {
   badge?: boolean;
 }
 
-const navItems: NavItem[] = [
-  { to: "/", icon: <Home size={20} />, label: "Főoldal" },
-  { to: "/teams", icon: <Users size={20} />, label: "Csapatok" },
-  { to: "/booking", icon: <Monitor size={20} />, label: "Gépfoglalás" },
-  { to: "/tournaments", icon: <Trophy size={20} />, label: "Versenyek" },
-  { to: "/calendar", icon: <Calendar size={20} />, label: "Naptár" },
-  { to: "/rules", icon: <ScrollText size={20} />, label: "Házirend" },
-  { to: "/leaderboards", icon: <TrendingUp size={20} />, label: "Ranglisták" },
-  { to: "/settings", icon: <Settings size={20} />, label: "Beállítások" },
-  { to: "/bug-report", icon: <Bug size={20} />, label: "Hibajelentés" },
+const primaryNavItems: NavItem[] = [
+  { to: "/", icon: <Home size={19} />, label: "Főoldal" },
+  { to: "/tournaments", icon: <Trophy size={19} />, label: "Versenyek" },
+  { to: "/booking", icon: <Monitor size={19} />, label: "Gépfoglalás" },
+  { to: "/teams", icon: <Users size={19} />, label: "Csapatok" },
+  { to: "/leaderboards", icon: <TrendingUp size={19} />, label: "Ranglisták" },
+  { to: "/calendar", icon: <Calendar size={19} />, label: "Naptár" },
+];
+
+const utilityNavItems: NavItem[] = [
+  { to: "/rules", icon: <ScrollText size={17} />, label: "Házirend" },
+  { to: "/bug-report", icon: <Bug size={17} />, label: "Hibajelentés" },
+  { to: "/settings", icon: <Settings size={17} />, label: "Beállítások" },
 ];
 
 const adminItems: NavItem[] = [
   {
     to: "/schedule",
-    icon: <Clock size={20} />,
+    icon: <Clock size={19} />,
     label: "Időbeosztás",
     roles: ["ADMIN", "DOK", "TEACHER", "ORGANIZER", "MODERATOR"],
   },
   {
     to: "/admin",
-    icon: <Shield size={20} />,
+    icon: <Shield size={19} />,
     label: "Menedzsment",
     roles: ["ADMIN", "ORGANIZER"],
   },
   {
     to: "/admin/releases",
-    icon: <GitCommit size={20} />,
+    icon: <GitCommit size={19} />,
     label: "Kiadások",
-    roles: ["ADMIN", "ORGANIZER"], // Only show for admins/organizers
+    roles: ["ADMIN", "ORGANIZER"],
   },
   {
     to: "/admin/logs",
-    icon: <ClipboardList size={20} />,
+    icon: <ClipboardList size={19} />,
     label: "Napló",
     roles: ["ADMIN"],
   },
   {
     to: "/admin/requests",
-    icon: <FileQuestion size={20} />,
+    icon: <FileQuestion size={19} />,
     label: "Kérelmek",
     roles: ["ADMIN", "ORGANIZER", "MODERATOR"],
     badge: true,
@@ -174,7 +177,7 @@ export function Sidebar() {
           : "-translate-x-full md:w-20 md:translate-x-0"
           }`}
       >
-        <div className="flex h-16 items-center border-b border-border/80 px-4">
+        <div className="flex h-16 items-center border-b border-border/70 px-4">
           {isOpen && (
             <Link
               to="/"
@@ -183,20 +186,20 @@ export function Sidebar() {
               <img
                 src="/esportlogo.png"
                 alt="Pollák Esport"
-                className="w-10 h-10 object-contain"
+                className="w-9 h-9 object-contain"
               />
               <div className="flex flex-col">
-                <span className="font-display text-lg font-bold tracking-wider text-foreground leading-tight">
+                <span className="font-display text-lg font-bold tracking-wide text-foreground leading-none">
                   POLLÁK <span className="text-primary">ESPORT</span>
                 </span>
-                <span className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
-                  HUB // V2.6
+                <span className="text-[11px] text-muted-foreground mt-0.5">
+                  Szentesi Technikum
                 </span>
               </div>
             </Link>
           )}
           <button
-            className={`ml-auto flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-all hover:bg-secondary hover:text-foreground ${!isOpen && "mx-auto"
+            className={`ml-auto flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-all hover:bg-secondary hover:text-foreground ${!isOpen && "mx-auto"
               }`}
             onClick={() => dispatch(toggleSidebar())}
             aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
@@ -205,27 +208,21 @@ export function Sidebar() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4">
-          <div className="mb-6 px-3">
-            {isOpen && (
-              <div className="px-3 pb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground/60 select-none">
-                // NAVIGÁCIÓ
-              </div>
-            )}
+        <nav className="flex flex-1 flex-col overflow-y-auto py-4">
+          <div className="mb-4 px-3">
             <div className="space-y-1">
-              {navItems.map((item) => (
+              {primaryNavItems.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
                   onClick={() => {
-                    // Automatikus bezárás mobilon kattintáskor
                     if (window.innerWidth < 768) {
                       dispatch(toggleSidebar());
                     }
                   }}
-                  className={`group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-all duration-150 ${isActive(item.to)
-                    ? "bg-primary/10 text-primary font-semibold border-l-2 border-primary rounded-l-none"
-                    : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                  className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 ${isActive(item.to)
+                    ? "bg-primary/12 text-primary font-semibold"
+                    : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
                     } ${!isOpen && "justify-center px-0"}`}
                   title={!isOpen ? item.label : undefined}
                 >
@@ -243,12 +240,12 @@ export function Sidebar() {
             </div>
           </div>
 
-          {isAuthenticated && (
-            <div className="border-t border-border/60 pt-4">
-              <div className="mb-6 px-3">
+          {isAuthenticated && adminItems.filter(canView).length > 0 && (
+            <div className="border-t border-border/60 pt-4 mb-4">
+              <div className="px-3">
                 {isOpen && (
-                  <div className="px-3 pb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground/60 select-none">
-                    // FELÜGYELET & ADMIN
+                  <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70 select-none">
+                    Adminisztráció
                   </div>
                 )}
                 <div className="space-y-1">
@@ -261,9 +258,9 @@ export function Sidebar() {
                           dispatch(toggleSidebar());
                         }
                       }}
-                      className={`group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-all duration-150 ${isActive(item.to)
-                        ? "bg-primary/10 text-primary font-semibold border-l-2 border-primary rounded-l-none"
-                        : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                      className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 ${isActive(item.to)
+                        ? "bg-primary/12 text-primary font-semibold"
+                        : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
                         } ${!isOpen && "justify-center px-0"}`}
                       title={!isOpen ? item.label : undefined}
                     >
@@ -284,7 +281,7 @@ export function Sidebar() {
                         <div className="flex items-center justify-between flex-1">
                           <span>{item.label}</span>
                           {(item as any).badge && requestCount > 0 && (
-                            <span className="bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded">
+                            <span className="bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full">
                               {requestCount}
                             </span>
                           )}
@@ -296,6 +293,38 @@ export function Sidebar() {
               </div>
             </div>
           )}
+
+          {/* Secondary Utility Links */}
+          <div className="mt-auto border-t border-border/60 pt-3 px-3 mb-2">
+            <div className="space-y-0.5">
+              {utilityNavItems.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => {
+                    if (window.innerWidth < 768) {
+                      dispatch(toggleSidebar());
+                    }
+                  }}
+                  className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-150 ${isActive(item.to)
+                    ? "bg-primary/12 text-primary font-semibold"
+                    : "text-muted-foreground/80 hover:bg-secondary/60 hover:text-foreground"
+                    } ${!isOpen && "justify-center px-0"}`}
+                  title={!isOpen ? item.label : undefined}
+                >
+                  <span
+                    className={`transition-colors ${isActive(item.to)
+                      ? "text-primary"
+                      : "text-muted-foreground/70 group-hover:text-foreground"
+                      }`}
+                  >
+                    {item.icon}
+                  </span>
+                  {isOpen && <span>{item.label}</span>}
+                </Link>
+              ))}
+            </div>
+          </div>
 
           {/* Mobile User Profile Section */}
           {isAuthenticated && user && (

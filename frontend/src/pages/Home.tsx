@@ -1,28 +1,43 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Trophy,
   Users,
   Monitor,
   ArrowRight,
-  Shield,
-  Zap,
   Swords,
-  ChevronRight,
-  Terminal,
-  Activity,
+  Calendar,
+  Tv,
+  Medal,
+  LogIn,
+  ScrollText,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../hooks/useRedux";
 import { fetchStats } from "../store/slices/statsSlice";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  IN_PROGRESS: {
+    label: "Élőben zajlik",
+    className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  REGISTRATION: {
+    label: "Nevezés nyitva",
+    className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  },
+  COMPLETED: {
+    label: "Lezárult",
+    className: "bg-primary/15 text-accent border-primary/30",
+  },
+};
+
 export function HomePage() {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, user, login } = useAuth();
   const dispatch = useAppDispatch();
   const { data: stats, loading: statsLoading } = useAppSelector(
-    (state) => state.stats
+    (state) => state.stats,
   );
 
   useEffect(() => {
@@ -33,445 +48,529 @@ export function HomePage() {
     return () => clearInterval(interval);
   }, [dispatch]);
 
-  const statsData = [
-    {
-      code: "01",
-      value: stats?.activeTournaments ?? 0,
-      label: "Aktív Versenyek",
-      unit: "Bajnokság",
-      url: "/tournaments",
-      icon: <Trophy className="h-4 w-4 text-primary" />,
-    },
-    {
-      code: "02",
-      value: stats?.registeredUsers ?? 0,
-      label: "Igazolt Játékosok",
-      unit: "Diák",
-      url: "/leaderboards",
-      icon: <Users className="h-4 w-4 text-accent" />,
-    },
-    {
-      code: "03",
-      value: stats?.createdTeams ?? 0,
-      label: "Bejegyzett Csapatok",
-      unit: "Formáció",
-      url: "/teams",
-      icon: <Swords className="h-4 w-4 text-primary" />,
-    },
-    {
-      code: "04",
-      value: stats?.playedMatches ?? 0,
-      label: "Lejátszott Mérkőzések",
-      unit: "Mérkőzés",
-      url: "/tournaments",
-      icon: <Activity className="h-4 w-4 text-emerald-400" />,
-    },
-  ];
+  const featuredTournaments = stats?.featuredTournaments || [];
+  const spotlightTournament = featuredTournaments[0] || null;
+  const secondaryTournaments = featuredTournaments.slice(1, 4);
+  const recentMatches = stats?.recentMatches || [];
+  const topPlayers = stats?.topPlayers || [];
+  const availableComputers = stats?.availableComputers ?? 10;
 
-  const pillars = [
+  const metrics = [
     {
-      badge: "VERSENYRENDSZER",
-      title: "Automata Ágrajz & Svájci Lebonyolítás",
-      description:
-        "Valós idejű bracket generálás, single és double elimination formátumok, automatikus pontszámítás és eredménykezelés.",
-      link: "/tournaments",
-      linkText: "Bajnokságok böngészése",
-      icon: <Trophy className="h-6 w-6 text-primary" />,
-      accentBorder: "hover:border-primary/60",
+      label: "Aktív versenyek",
+      value: stats?.activeTournaments ?? 0,
+      to: "/tournaments",
+      icon: Trophy,
     },
     {
-      badge: "ESPORT TEREM",
-      title: "Gépfoglalás & Tanulmányi Időkeret",
-      description:
-        "10 db csúcskategóriás gamer konfiguráció az iskola esport laborjában. Foglalj gépet edzéshez vagy hivatalos meccsekhez.",
-      link: "/booking",
-      linkText: "Időpont foglalása",
-      icon: <Monitor className="h-6 w-6 text-accent" />,
-      accentBorder: "hover:border-accent/60",
+      label: "Játékosok",
+      value: stats?.registeredUsers ?? 0,
+      to: "/leaderboards",
+      icon: Users,
     },
     {
-      badge: "HIVATALOS RANGLISTA",
-      title: "Iskolai Teljesítményrangsor",
-      description:
-        "Győzelmek és mérkőzés statisztikák alapján összeállított rangsor. Hódítsd meg a Pollák ranglistáját diáktársaiddal!",
-      link: "/leaderboards",
-      linkText: "Ranglista megtekintése",
-      icon: <Shield className="h-6 w-6 text-amber-400" />,
-      accentBorder: "hover:border-amber-400/60",
+      label: "Csapatok",
+      value: stats?.createdTeams ?? 0,
+      to: "/teams",
+      icon: Swords,
     },
     {
-      badge: "SQUAD HUB",
-      title: "Csapatépítés & Steam Integráció",
-      description:
-        "Alapíts csapatot diáktársaiddal, szinkronizáld a Steam profilodat, kövesd a közös meccselőzményeket és a statisztikákat.",
-      link: "/teams",
-      linkText: "Csapatok felfedezése",
-      icon: <Users className="h-6 w-6 text-emerald-400" />,
-      accentBorder: "hover:border-emerald-400/60",
+      label: "Lejátszott meccsek",
+      value: stats?.playedMatches ?? 0,
+      to: "/tournaments",
+      icon: Medal,
     },
   ];
 
   return (
-    <div className="flex flex-col gap-16 pb-20">
-      {/* Platform Status Ribbon */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4 pt-2">
-        <div className="flex items-center gap-3">
-          <span className="flex h-2.5 w-2.5 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-          </span>
-          <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            POLLÁK ANTAL TECHNIKUM <span className="text-border mx-1">|</span> ESPORTHUB BÖNGÉSZŐ
-          </span>
-        </div>
-        <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground">
-          <span className="hidden sm:inline">SZERVER: ONLINE</span>
-          <span className="hidden sm:inline text-border">/</span>
-          <span>10 PC ELÉRHETŐ</span>
-          <span className="text-border">/</span>
-          <Link to="/rules" className="hover:text-primary transition-colors">
-            HÁZIREND [?]
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto max-w-7xl flex flex-col gap-10 pb-16">
+      {/* Hero + Live Spotlight */}
+      <section className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 sm:p-8 lg:p-10">
+        {/* Subtle Pollák Ice-Blue Radial Atmosphere */}
+        <div
+          className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full opacity-20 blur-3xl"
+          style={{
+            background:
+              "radial-gradient(circle, hsl(var(--primary)) 0%, transparent 70%)",
+          }}
+        />
 
-      {/* Hero Section — Tactical Esports Arena */}
-      <section className="relative grid grid-cols-1 gap-12 lg:grid-cols-12 items-center">
-        {/* Left Column: Mission & Actions */}
-        <div className="flex flex-col gap-6 lg:col-span-7">
-          <div className="inline-flex w-fit items-center gap-2 rounded border border-border bg-secondary/80 px-3 py-1 font-mono text-xs uppercase tracking-wider text-primary">
-            <Terminal className="h-3.5 w-3.5" />
-            <span>2026 TAVASZI SZEZON // OFFICIAL LEAGUE</span>
-          </div>
-
-          <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-bold uppercase tracking-tight text-foreground leading-[1.05]">
-            LÉPJ BE AZ <span className="text-primary">ARÉNÁBA.</span>
-            <br />
-            VERSENYEZZ A <span className="text-accent">LEGJOBBAKKAL.</span>
-          </h1>
-
-          <p className="max-w-2xl text-base sm:text-lg text-muted-foreground leading-relaxed">
-            A Pollák Antal Technikum hivatalos esport versenysorozata és laborfoglaló
-            rendszere. Alapíts csapatot diáktársaiddal, regisztrálj az aktív kupákra, és
-            küzdj meg a dicsőségért a 10 gépes esport laborban.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-4 pt-2">
-            <Button
-              asChild
-              size="lg"
-              className="h-12 px-6 rounded-md bg-primary hover:bg-primary/90 text-white font-display text-base font-bold uppercase tracking-wider shadow-sm transition-all"
-            >
-              <Link to="/tournaments" className="flex items-center gap-2 text-white">
-                <Trophy className="h-4 w-4 text-white" />
-                <span>Bajnokságok böngészése</span>
-                <ArrowRight className="h-4 w-4 ml-1 text-white" />
-              </Link>
-            </Button>
-
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              className="h-12 px-6 rounded-md border-border bg-card hover:bg-secondary text-foreground font-display text-base font-bold uppercase tracking-wider transition-all"
-            >
-              <Link to="/booking" className="flex items-center gap-2">
-                <Monitor className="h-4 w-4 text-accent" />
-                Gépfoglalás
-              </Link>
-            </Button>
-
-            {!isAuthenticated && (
-              <Button
-                variant="ghost"
-                onClick={login}
-                className="h-12 px-5 font-mono text-sm text-muted-foreground hover:text-foreground"
-              >
-                [ Belépés Keycloak fiókkal ]
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Tactical Live Telemetry Radar Card */}
-        <div className="lg:col-span-5">
-          <div className="relative rounded-lg border border-border bg-card p-6 shadow-xl overflow-hidden">
-            {/* Corner Tactical Marks */}
-            <div className="absolute top-2 left-2 text-[10px] font-mono text-muted-foreground/60 select-none">
-              +-- HUD.01
-            </div>
-            <div className="absolute top-2 right-2 text-[10px] font-mono text-emerald-400/80 flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              LIVE
-            </div>
-
-            <div className="mt-4 flex flex-col gap-4">
-              <div className="flex items-center justify-between border-b border-border/80 pb-3">
-                <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-                  KIEMELT SZEZON INFORMÁCIÓ
-                </span>
-                <span className="font-mono text-xs text-primary font-bold">
-                  S26 // POLLÁK CUP
-                </span>
-              </div>
-
-              {/* Tournament Match Preview Container */}
-              <div className="rounded-md border border-border/80 bg-background/60 p-4">
-                <div className="flex items-center justify-between text-xs font-mono text-muted-foreground mb-2">
-                  <span>HIVATALOS FORMÁTUM</span>
-                  <span className="text-foreground font-semibold">5v5 / DOUBLE ELIM.</span>
-                </div>
-                <div className="text-xl font-display font-bold uppercase text-foreground">
-                  Pollák Tavaszi Esport Bajnokság
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Minden mérkőzés az iskola esport termében és online közvetítésben zajlik.
-                </p>
-
-                <div className="mt-4 grid grid-cols-2 gap-2 pt-2 border-t border-border/60 text-xs font-mono">
-                  <div className="bg-secondary/60 p-2 rounded">
-                    <span className="text-muted-foreground block text-[10px]">HELYSZÍN</span>
-                    <span className="text-foreground font-bold">Esport Terem (10 PC)</span>
-                  </div>
-                  <div className="bg-secondary/60 p-2 rounded">
-                    <span className="text-muted-foreground block text-[10px]">DÍJAZÁS</span>
-                    <span className="text-amber-400 font-bold">Kupa & Érmek</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Lab Status Quick Feed */}
-              <div className="flex items-center justify-between rounded-md border border-border/60 bg-secondary/30 px-3 py-2 text-xs font-mono">
-                <span className="text-muted-foreground flex items-center gap-2">
-                  <Zap className="h-3.5 w-3.5 text-accent" />
-                  GÉPTEREM ÁLLAPOT:
-                </span>
-                <span className="text-emerald-400 font-semibold">FOGLALÁSOK AKTÍVAK</span>
-              </div>
-
-              <Button
-                asChild
-                className="w-full h-10 rounded bg-secondary hover:bg-secondary/80 text-foreground font-display font-bold uppercase tracking-wider text-sm border border-border"
-              >
-                <Link to="/tournaments" className="flex items-center justify-center gap-2">
-                  Aktuális bajnokság megtekintése
-                  <ChevronRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Telemetry / Live Metrics Section */}
-      <section className="relative">
-        <div className="mb-4 flex items-center justify-between border-b border-border/60 pb-2">
-          <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-            <Activity className="h-3.5 w-3.5 text-primary" />
-            TELEMETRIA // VALÓS IDEJŰ STATISZTIKÁK
-          </h2>
-          <span className="font-mono text-xs text-muted-foreground">AUTO-REFRESH 30s</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {statsLoading
-            ? Array.from({ length: 4 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="rounded-lg border border-border bg-card p-5"
-                >
-                  <Skeleton className="h-4 w-20 mb-3 bg-secondary" />
-                  <Skeleton className="h-10 w-28 mb-2 bg-secondary" />
-                  <Skeleton className="h-3 w-36 bg-secondary" />
-                </div>
-              ))
-            : statsData.map((stat) => (
-                <Link
-                  key={stat.code}
-                  to={stat.url}
-                  className="group relative rounded-lg border border-border bg-card p-5 transition-all duration-200 hover:border-primary/60 hover:bg-card/90"
-                >
-                  <div className="flex items-center justify-between text-muted-foreground mb-2">
-                    <span className="font-mono text-xs text-muted-foreground/80">
-                      [{stat.code}]
-                    </span>
-                    <span className="transition-transform group-hover:scale-110">
-                      {stat.icon}
-                    </span>
-                  </div>
-
-                  <div className="font-mono text-3xl sm:text-4xl font-bold text-foreground tracking-tight group-hover:text-primary transition-colors">
-                    {stat.value.toLocaleString("hu-HU")}
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between border-t border-border/40 pt-2 text-xs">
-                    <span className="font-display font-semibold uppercase text-muted-foreground group-hover:text-foreground transition-colors">
-                      {stat.label}
-                    </span>
-                    <span className="font-mono text-muted-foreground/60 text-[11px]">
-                      {stat.unit}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-        </div>
-      </section>
-
-      {/* Platform Pillars Section */}
-      <section className="flex flex-col gap-6">
-        <div className="border-b border-border/60 pb-3">
-          <div className="font-mono text-xs uppercase tracking-widest text-primary mb-1">
-            // FUNKCIÓK & RENDSZEREK
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase text-foreground">
-            A Pollák Esport Ökoszisztéma
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {pillars.map((pillar, idx) => (
-            <Link
-              key={idx}
-              to={pillar.link}
-              className={`group flex flex-col justify-between rounded-lg border border-border bg-card p-6 transition-all duration-200 ${pillar.accentBorder}`}
-            >
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          {/* Left: Clean Brand Statement & Primary Actions */}
+          <div className="lg:col-span-7 flex flex-col gap-5">
+            <div className="flex items-center gap-3">
+              <img
+                src="/esportlogo.png"
+                alt="Pollák Esport címer"
+                className="h-11 w-11 object-contain"
+              />
               <div>
-                <div className="flex items-center justify-between mb-4">
-                  <span className="inline-block rounded border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground group-hover:text-foreground transition-colors">
-                    {pillar.badge}
-                  </span>
-                  <div className="rounded p-2 bg-secondary/80 group-hover:bg-secondary transition-colors">
-                    {pillar.icon}
-                  </div>
-                </div>
-
-                <h3 className="font-display text-xl font-bold uppercase text-foreground group-hover:text-primary transition-colors mb-2">
-                  {pillar.title}
-                </h3>
-
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {pillar.description}
+                <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+                  Szentesi Pollák Antal Technikum
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Hivatalos Esport Központ
                 </p>
               </div>
-
-              <div className="mt-6 flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-primary group-hover:underline">
-                {pillar.linkText}
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Community & Discord Station */}
-      <section className="rounded-lg border border-border bg-card p-8 lg:p-10 relative overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-8 flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-[#5865F2]/20 border border-[#5865F2]/30 px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider text-[#5865F2] font-semibold">
-                COMMUNITY HUB
-              </span>
-              <span className="font-mono text-xs text-muted-foreground">
-                DISCORD SZERVER
-              </span>
             </div>
 
-            <h2 className="font-display text-2xl sm:text-4xl font-bold uppercase text-foreground leading-tight">
-              Csatlakozz a Pollák Esport Közösséghez
-            </h2>
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground leading-[1.05]">
+              {isAuthenticated && user ? (
+                <>
+                  Szia,{" "}
+                  <span className="text-primary">
+                    {user.displayName || user.username}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Pollák <span className="text-primary">Esport</span> Aréna
+                </>
+              )}
+            </h1>
 
-            <p className="text-muted-foreground text-sm sm:text-base max-w-2xl leading-relaxed">
-              Közvetlen kapcsolat a versenybírókkal és szervezőkkel, csapatkereső
-              csatornák, automata meccsértesítések és baráti mérkőzések.
-              A szerver az iskola hivatalos virtuális klubháza.
+            <p className="max-w-xl text-sm sm:text-base text-muted-foreground leading-relaxed">
+              Iskolai bajnokságok, csapatok, ranglisták és a{" "}
+              {availableComputers} gépes esport terem foglalása egy helyen.
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button
                 asChild
-                className="h-11 px-6 rounded bg-[#5865F2] hover:bg-[#4752C4] text-white font-display text-sm font-bold uppercase tracking-wider transition-all"
+                size="lg"
+                className="h-11 px-6 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
               >
-                <a
-                  href="https://discord.gg/BsAz7YqjWx"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2"
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.419-2.1568 2.419zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.419-2.1568 2.419z" />
-                  </svg>
-                  Belépés a Discord szerverre
-                </a>
+                <Link to="/tournaments" className="flex items-center gap-2">
+                  <Trophy className="h-4 w-4" />
+                  <span>Versenyek</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
               </Button>
 
               <Button
                 asChild
                 variant="outline"
-                className="h-11 px-5 border-border bg-secondary hover:bg-secondary/80 font-display text-sm font-bold uppercase tracking-wider"
+                size="lg"
+                className="h-11 px-5 rounded-lg border-border bg-secondary/50 hover:bg-secondary text-foreground font-semibold"
               >
-                <Link to="/rules">Versenyszabályzat olvasása</Link>
+                <Link to="/booking" className="flex items-center gap-2">
+                  <Monitor className="h-4 w-4 text-accent" />
+                  <span>Gépfoglalás</span>
+                </Link>
               </Button>
+
+              {!isAuthenticated && (
+                <Button
+                  variant="ghost"
+                  onClick={login}
+                  className="h-11 px-4 text-muted-foreground hover:text-foreground"
+                >
+                  <LogIn className="h-4 w-4 mr-2" />
+                  Bejelentkezés
+                </Button>
+              )}
             </div>
           </div>
 
-          <div className="lg:col-span-4 flex justify-center">
-            <div className="w-full max-w-[320px] rounded-lg border border-border bg-secondary/40 p-4 font-mono text-xs">
-              <div className="text-muted-foreground uppercase mb-2 border-b border-border pb-1">
-                // SZABÁLYZATI IRÁNYELVEK
+          {/* Right: Live Featured Tournament Spotlight */}
+          <div className="lg:col-span-5">
+            {statsLoading && !stats ? (
+              <div className="rounded-xl border border-border bg-background/60 p-5 space-y-4">
+                <Skeleton className="h-36 w-full rounded-lg bg-secondary" />
+                <Skeleton className="h-6 w-2/3 bg-secondary" />
+                <Skeleton className="h-4 w-1/2 bg-secondary" />
               </div>
-              <ul className="space-y-2 text-muted-foreground text-[12px]">
-                <li className="flex items-start gap-2">
-                  <span className="text-primary font-bold">01.</span>
-                  <span>Sportszerű magatartás és Fair Play kötelezettség.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-primary font-bold">02.</span>
-                  <span>Érvényes Pollák diák jogviszony a versenyeken.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-primary font-bold">03.</span>
-                  <span>Géptermi eszközök kímélése és rendbetétele.</span>
-                </li>
-              </ul>
-            </div>
+            ) : spotlightTournament ? (
+              <Link
+                to={`/tournaments/${spotlightTournament.id}`}
+                className="group block overflow-hidden rounded-xl border border-border/80 bg-background/70 transition-all duration-200 hover:border-primary/60"
+              >
+                <div className="relative h-40 w-full overflow-hidden bg-secondary">
+                  {spotlightTournament.imageUrl ||
+                  spotlightTournament.game?.imageUrl ? (
+                    <img
+                      src={
+                        spotlightTournament.imageUrl ||
+                        spotlightTournament.game?.imageUrl ||
+                        ""
+                      }
+                      alt={spotlightTournament.name}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Trophy className="h-10 w-10 text-muted-foreground/30" />
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-background via-background/30 to-transparent" />
+
+                  {/* Single clean status badge */}
+                  <div className="absolute top-3 left-3 flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md ${
+                        STATUS_BADGE[spotlightTournament.status]?.className ||
+                        "bg-secondary/90 text-foreground border-border"
+                      }`}
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {STATUS_BADGE[spotlightTournament.status]?.label ||
+                        spotlightTournament.status}
+                    </span>
+                    {spotlightTournament.streamUrl && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/20 border border-red-500/40 px-2 py-0.5 text-[11px] font-semibold text-red-300 backdrop-blur-md">
+                        <Tv className="h-3 w-3" />
+                        Élő
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-4 space-y-3">
+                  <div>
+                    {spotlightTournament.game?.name && (
+                      <p className="text-xs font-medium text-accent">
+                        {spotlightTournament.game.name}
+                      </p>
+                    )}
+                    <h2 className="font-display text-xl font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+                      {spotlightTournament.name}
+                    </h2>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-border/60">
+                    <span className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-primary" />
+                      {new Date(
+                        spotlightTournament.startDate,
+                      ).toLocaleDateString("hu-HU", {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </span>
+                    <span className="flex items-center gap-1.5 font-mono">
+                      <Users className="h-3.5 w-3.5 text-primary" />
+                      {spotlightTournament._count?.entries ?? 0} /{" "}
+                      {spotlightTournament.maxTeams}
+                    </span>
+                    <span className="font-semibold text-primary flex items-center gap-1">
+                      Megnyitás
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ) : (
+              <div className="rounded-xl border border-border bg-background/60 p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    Esport Terem nyitva
+                  </span>
+                  <h2 className="font-display text-2xl font-bold text-foreground">
+                    {availableComputers} gép elérhető
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Foglalj gépet edzéshez vagy közös játékhoz az iskola esport
+                    termében.
+                  </p>
+                </div>
+                <Button asChild variant="secondary" className="w-full">
+                  <Link to="/booking">Időpont foglalása</Link>
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Final Action Strip */}
-      <section className="rounded-lg border border-border bg-secondary/40 p-8 sm:p-12 text-center flex flex-col items-center gap-4">
-        <span className="font-mono text-xs uppercase tracking-widest text-primary">
-          // KÉSZEN ÁLLSZ A MEGMEKKETTETÉSRE?
-        </span>
-        <h2 className="font-display text-3xl sm:text-5xl font-bold uppercase text-foreground max-w-2xl">
-          Építsd Fel a Csapatodat és Hódítsd Meg a Bajnokságot
-        </h2>
-        <p className="text-muted-foreground text-sm sm:text-base max-w-xl">
-          Csatlakozz a bajnokságokhoz, kövesd az élő meccseket és képviseld az
-          osztályodat a Pollák Esport Ligában.
-        </p>
-        <div className="pt-2 flex flex-wrap justify-center gap-4">
-          <Button
-            asChild
-            size="lg"
-            className="h-12 px-8 rounded-md bg-primary hover:bg-primary/90 text-white font-display text-base font-bold uppercase tracking-wider"
-          >
-            <Link to="/tournaments" className="text-white">Bajnokságok listája</Link>
-          </Button>
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="h-12 px-8 rounded-md border-border bg-card hover:bg-secondary font-display text-base font-bold uppercase tracking-wider"
-          >
-            <Link to="/teams">Csapat létrehozása</Link>
-          </Button>
+      {/* Compact Metrics Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border/70 rounded-xl border border-border bg-card overflow-hidden">
+        {metrics.map((m) => {
+          const Icon = m.icon;
+          return (
+            <Link
+              key={m.label}
+              to={m.to}
+              className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-secondary/40"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Icon className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-mono text-2xl font-bold text-foreground tabular-nums leading-tight group-hover:text-primary transition-colors">
+                  {statsLoading && !stats ? "–" : m.value.toLocaleString("hu-HU")}
+                </div>
+                <div className="text-xs text-muted-foreground truncate">
+                  {m.label}
+                </div>
+              </div>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* Main Live Hub Grid: Recent Matches & Tournaments + Top Players */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Recent Results & More Tournaments */}
+        <div className="lg:col-span-8 flex flex-col gap-6">
+          {/* Secondary Tournaments if more than 1 exist */}
+          {secondaryTournaments.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-xl font-bold text-foreground">
+                  További versenyek
+                </h2>
+                <Link
+                  to="/tournaments"
+                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                >
+                  Összes verseny
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {secondaryTournaments.map((t) => {
+                  const badge = STATUS_BADGE[t.status];
+                  return (
+                    <Link
+                      key={t.id}
+                      to={`/tournaments/${t.id}`}
+                      className="group flex items-center gap-4 rounded-xl border border-border bg-card p-3.5 transition-all hover:border-primary/50"
+                    >
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-secondary">
+                        {t.imageUrl || t.game?.imageUrl ? (
+                          <img
+                            src={t.imageUrl || t.game?.imageUrl || ""}
+                            alt={t.name}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Trophy className="h-6 w-6 text-muted-foreground/40" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          {t.game?.name && (
+                            <span className="text-[11px] font-medium text-accent truncate">
+                              {t.game.name}
+                            </span>
+                          )}
+                          {badge && (
+                            <span className="text-[10px] font-semibold text-muted-foreground">
+                              • {badge.label}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-display text-base font-bold text-foreground group-hover:text-primary transition-colors truncate">
+                          {t.name}
+                        </h3>
+                        <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                          {t._count?.entries ?? 0}/{t.maxTeams} fő •{" "}
+                          {new Date(t.startDate).toLocaleDateString("hu-HU", {
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Latest Match Results */}
+          <div className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border/70">
+              <h2 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
+                <Swords className="h-4 w-4 text-primary" />
+                Legutóbbi eredmények
+              </h2>
+              <Link
+                to="/tournaments"
+                className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors"
+              >
+                Bajnokságok →
+              </Link>
+            </div>
+
+            {recentMatches.length > 0 ? (
+              <div className="divide-y divide-border/50">
+                {recentMatches.map((m) => {
+                  const homeName =
+                    m.homeUser?.displayName ||
+                    m.homeUser?.username ||
+                    m.homeTeam?.name ||
+                    "TBD";
+                  const awayName =
+                    m.awayUser?.displayName ||
+                    m.awayUser?.username ||
+                    m.awayTeam?.name ||
+                    "TBD";
+                  const homeWon = Boolean(
+                    (m.winnerId && m.winnerId === m.homeTeam?.id) ||
+                      (m.winnerUserId && m.winnerUserId === m.homeUser?.id),
+                  );
+                  const awayWon = Boolean(
+                    (m.winnerId && m.winnerId === m.awayTeam?.id) ||
+                      (m.winnerUserId && m.winnerUserId === m.awayUser?.id),
+                  );
+
+                  return (
+                    <Link
+                      key={m.id}
+                      to={
+                        m.tournament?.id
+                          ? `/tournaments/${m.tournament.id}`
+                          : "/tournaments"
+                      }
+                      className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-secondary/40 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1 flex items-center gap-3">
+                        <span
+                          className={`truncate text-sm ${
+                            homeWon
+                              ? "font-bold text-foreground"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {homeName}
+                        </span>
+                        <span className="shrink-0 rounded bg-secondary px-2.5 py-0.5 font-mono text-xs font-bold text-foreground">
+                          {m.homeScore ?? 0} – {m.awayScore ?? 0}
+                        </span>
+                        <span
+                          className={`truncate text-sm ${
+                            awayWon
+                              ? "font-bold text-foreground"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {awayName}
+                        </span>
+                      </div>
+                      {m.tournament && (
+                        <span className="hidden sm:inline-block shrink-0 text-xs text-muted-foreground truncate max-w-[180px]">
+                          {m.tournament.name}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="px-5 py-10 text-center text-sm text-muted-foreground">
+                Még nincsenek lejátszott mérkőzések.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Top 3 Leaderboard + Quick Links */}
+        <div className="lg:col-span-4 flex flex-col gap-6">
+          <div className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border/70">
+              <h2 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-amber-400" />
+                Top játékosok
+              </h2>
+              <Link
+                to="/leaderboards"
+                className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors"
+              >
+                Teljes lista →
+              </Link>
+            </div>
+
+            {topPlayers.length > 0 ? (
+              <div className="divide-y divide-border/50">
+                {topPlayers.map((player, idx) => (
+                  <Link
+                    key={player.id}
+                    to={`/profile/${player.id}`}
+                    className="flex items-center gap-3 px-5 py-3.5 hover:bg-secondary/40 transition-colors"
+                  >
+                    <span
+                      className={`w-5 text-center font-mono text-sm font-bold ${
+                        idx === 0
+                          ? "text-amber-400"
+                          : idx === 1
+                            ? "text-slate-300"
+                            : "text-amber-600"
+                      }`}
+                    >
+                      {idx + 1}.
+                    </span>
+                    <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-secondary border border-border flex items-center justify-center text-xs font-bold text-foreground">
+                      {player.avatarUrl ? (
+                        <img
+                          src={player.avatarUrl}
+                          alt={player.displayName || player.username}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        (player.displayName || player.username)
+                          .charAt(0)
+                          .toUpperCase()
+                      )}
+                    </div>
+                    <span className="flex-1 truncate text-sm font-medium text-foreground">
+                      {player.displayName || player.username}
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-primary">
+                      {player.elo} ELO
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+                Még nincs rangsor adat.
+              </div>
+            )}
+          </div>
+
+          {/* Compact Community & Room Card */}
+          <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-bold text-foreground">
+                  Pollák Discord
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Csapatkereső, meccsértesítők és szervezők
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Button
+                asChild
+                size="sm"
+                className="flex-1 bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold"
+              >
+                <a
+                  href="https://discord.gg/BsAz7YqjWx"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Csatlakozás
+                </a>
+              </Button>
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="border-border bg-secondary/50 hover:bg-secondary text-foreground"
+              >
+                <Link to="/rules" className="flex items-center gap-1.5">
+                  <ScrollText className="h-3.5 w-3.5" />
+                  Házirend
+                </Link>
+              </Button>
+            </div>
+          </div>
         </div>
       </section>
     </div>

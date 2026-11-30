@@ -5,7 +5,6 @@ import {
   Calendar,
   Users,
   Search,
-  ArrowRight,
   Tv,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../hooks/useRedux";
@@ -16,61 +15,56 @@ import type { Tournament, Game } from "../types";
 
 const statusLabels: Record<string, { label: string; colors: string; dot: string }> = {
   DRAFT: {
-    label: "TERVEZET",
-    colors: "bg-slate-900/90 text-slate-300 border-slate-700/60",
+    label: "Tervezet",
+    colors: "bg-slate-900/85 text-slate-300 border-slate-700/60",
     dot: "bg-slate-400",
   },
   REGISTRATION: {
-    label: "REGISZTRÁCIÓ NYITVA",
-    colors: "bg-emerald-950/80 text-emerald-400 border-emerald-500/40",
-    dot: "bg-emerald-400 animate-pulse",
+    label: "Nevezés nyitva",
+    colors: "bg-emerald-950/85 text-emerald-300 border-emerald-500/40",
+    dot: "bg-emerald-400",
   },
   IN_PROGRESS: {
-    label: "ÉLŐBEN FOLYIK",
-    colors: "bg-amber-950/80 text-amber-300 border-amber-500/40",
-    dot: "bg-amber-400 animate-ping",
+    label: "Élőben zajlik",
+    colors: "bg-amber-950/85 text-amber-300 border-amber-500/40",
+    dot: "bg-amber-400 animate-pulse",
   },
   COMPLETED: {
-    label: "LEZÁRULT",
-    colors: "bg-blue-950/80 text-blue-300 border-blue-500/40",
-    dot: "bg-blue-400",
+    label: "Lezárult",
+    colors: "bg-slate-900/85 text-slate-300 border-slate-700/60",
+    dot: "bg-primary",
   },
   CANCELLED: {
-    label: "TÖRÖLVE",
-    colors: "bg-red-950/80 text-red-400 border-red-500/40",
+    label: "Törölve",
+    colors: "bg-red-950/85 text-red-300 border-red-500/40",
     dot: "bg-red-400",
   },
 };
 
 const formatLabels: Record<string, string> = {
-  SINGLE_ELIMINATION: "Single Elimination",
-  DOUBLE_ELIMINATION: "Double Elimination",
+  SINGLE_ELIMINATION: "Egyenes kieséses",
+  DOUBLE_ELIMINATION: "Dupla kieséses",
   ROUND_ROBIN: "Körmérkőzés",
-  SWISS: "Svájci Rendszer",
-};
-
-const teamSizeLabels: Record<number, string> = {
-  1: "1v1 PÁRBAJ",
-  2: "2v2 DUÓ",
-  3: "3v3 TRIÓ",
-  4: "4v4 CSAPAT",
-  5: "5v5 CSAPAT",
-  6: "6v6 CSAPAT",
+  SWISS: "Svájci",
 };
 
 function TournamentCard({ tournament }: { tournament: Tournament }) {
   const startDate = new Date(tournament.startDate);
-  const regDeadline = new Date(tournament.registrationDeadline);
   const statusInfo = statusLabels[tournament.status] || statusLabels.DRAFT;
   const teamSize = tournament.teamSize || tournament.game?.teamSize || 1;
+  const entriesCount = tournament._count?.entries || 0;
+  const fillPercent = Math.min(
+    100,
+    Math.round((entriesCount / Math.max(1, tournament.maxTeams)) * 100),
+  );
 
   return (
     <Link
       to={`/tournaments/${tournament.id}`}
-      className="group relative flex flex-col bg-[#121824] rounded-lg overflow-hidden border border-border/80 shadow-md transition-all duration-200 hover:border-primary/60 hover:shadow-xl hover:-translate-y-0.5"
+      className="group relative flex flex-col bg-card rounded-xl overflow-hidden border border-border/80 transition-all duration-200 hover:border-primary/60 hover:-translate-y-0.5 hover:shadow-lg"
     >
-      {/* Game Image Header */}
-      <div className="relative w-full h-44 overflow-hidden bg-[#0B0F17]">
+      {/* Game Image Header — max 1 status badge + optional live stream dot */}
+      <div className="relative w-full h-44 overflow-hidden bg-background">
         {tournament.imageUrl || tournament.game?.imageUrl ? (
           <LazyImage
             src={tournament.imageUrl || tournament.game?.imageUrl}
@@ -79,108 +73,81 @@ function TournamentCard({ tournament }: { tournament: Tournament }) {
             containerClassName="w-full h-full"
           />
         ) : (
-          <div className="w-full h-full bg-[#0B0F17] flex items-center justify-center">
-            <Trophy size={40} className="text-slate-700" />
+          <div className="w-full h-full bg-secondary/40 flex items-center justify-center">
+            <Trophy size={36} className="text-muted-foreground/30" />
           </div>
         )}
 
-        {/* Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#121824] via-[#121824]/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-card via-card/25 to-transparent" />
 
-        {/* Team Size Badge */}
-        <div className="absolute top-3 left-3 bg-[#0B0F17]/90 px-2.5 py-1 rounded border border-border/80 z-10">
-          <span className="font-mono text-[11px] font-bold text-foreground tracking-wider flex items-center gap-1.5 uppercase">
-            <Users size={12} className="text-primary" />
-            {teamSizeLabels[teamSize] || `${teamSize}v${teamSize}`}
-          </span>
-        </div>
-
-        {/* Status Badge */}
-        <div className="absolute top-3 right-3 z-10">
+        {/* Status Pill (top-left) */}
+        <div className="absolute top-3 left-3 z-10">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-mono text-[10px] font-bold tracking-wider border ${statusInfo.colors}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border backdrop-blur-md ${statusInfo.colors}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dot}`} />
             {statusInfo.label}
           </span>
         </div>
 
-        {/* Game Name Badge */}
-        {tournament.game?.name && (
-          <div className="absolute bottom-2.5 left-3 bg-[#0B0F17]/95 px-2.5 py-1 rounded border border-border/70 z-10">
-            <span className="font-mono text-xs font-semibold text-cyan-400 tracking-wide uppercase">
-              {tournament.game.name}
-            </span>
-          </div>
-        )}
-
-        {/* Stream Badge */}
+        {/* Stream Pill (top-right, only if active) */}
         {tournament.streamUrl && (
-          <div className="absolute bottom-2.5 right-3 bg-purple-950/90 border border-purple-500/50 px-2 py-0.5 rounded flex items-center gap-1.5 z-10 shadow-sm shadow-purple-900/50">
-            <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
-            <Tv size={11} className="text-purple-300" />
-            <span className="font-mono text-[10px] font-bold text-purple-200 tracking-wider uppercase">
+          <div className="absolute top-3 right-3 bg-red-950/85 border border-red-500/40 px-2.5 py-1 rounded-full flex items-center gap-1.5 z-10 backdrop-blur-md">
+            <Tv size={11} className="text-red-300" />
+            <span className="text-[11px] font-semibold text-red-200">
               Stream
             </span>
           </div>
         )}
       </div>
 
-      {/* Content */}
-      <div className="relative p-5 flex flex-col flex-grow">
-        <h3 className="font-display text-xl font-bold tracking-wide uppercase text-foreground mb-2 group-hover:text-primary transition-colors line-clamp-1">
-          {tournament.name}
-        </h3>
+      {/* Clean Content */}
+      <div className="p-5 flex flex-col flex-grow gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+            {tournament.game?.name && (
+              <span className="font-semibold text-accent">
+                {tournament.game.name}
+              </span>
+            )}
+            <span>•</span>
+            <span>{teamSize === 1 ? "1v1" : `${teamSize}v${teamSize}`}</span>
+            <span>•</span>
+            <span>{formatLabels[tournament.format] || tournament.format}</span>
+          </div>
+
+          <h3 className="font-display text-xl font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+            {tournament.name}
+          </h3>
+        </div>
 
         {tournament.description && (
-          <p className="text-xs text-muted-foreground mb-4 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
             {tournament.description}
           </p>
         )}
 
-        {/* Meta Info HUD */}
-        <div className="grid grid-cols-2 gap-3 mb-4 p-3 bg-[#0B0F17]/60 rounded border border-border/60">
-          <div className="flex items-center gap-2.5">
-            <Calendar size={15} className="text-primary shrink-0" />
-            <div>
-              <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Kezdés</p>
-              <p className="font-mono text-xs font-semibold text-foreground">
-                {startDate.toLocaleDateString("hu-HU")}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5 border-l border-border/50 pl-3">
-            <Users size={15} className="text-primary shrink-0" />
-            <div>
-              <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                {teamSize === 1 ? "Játékosok" : "Csapatok"}
-              </p>
-              <p className="font-mono text-xs font-semibold text-foreground">
-                {tournament._count?.entries || 0} / {tournament.maxTeams}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="mt-auto flex flex-col gap-3">
-          <div className="flex justify-between items-center text-xs">
-            <span className="font-mono text-[11px] uppercase px-2 py-0.5 bg-secondary/80 rounded border border-border/60 text-muted-foreground font-semibold">
-              {formatLabels[tournament.format] || tournament.format}
+        {/* Footer Meta + Subtle Fill Bar */}
+        <div className="mt-auto pt-3 border-t border-border/60 space-y-2.5">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Calendar size={14} className="text-primary" />
+              {startDate.toLocaleDateString("hu-HU", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })}
             </span>
-            {tournament.status === "REGISTRATION" && (
-              <span className="font-mono text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                Határidő: {regDeadline.toLocaleDateString("hu-HU")}
-              </span>
-            )}
+            <span className="flex items-center gap-1.5 font-mono text-foreground font-semibold">
+              <Users size={14} className="text-primary" />
+              {entriesCount} / {tournament.maxTeams}
+            </span>
           </div>
 
-          {/* Action Link */}
-          <div className="flex items-center justify-between text-xs font-bold font-mono uppercase tracking-wider text-primary group-hover:text-primary-hover pt-2 border-t border-border/60">
-            <span>Versenyrészletek</span>
-            <ArrowRight
-              size={14}
-              className="transform transition-transform group-hover:translate-x-1"
+          <div className="h-1 w-full rounded-full bg-secondary overflow-hidden">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${fillPercent}%` }}
             />
           </div>
         </div>
@@ -306,17 +273,13 @@ export function TournamentsPage() {
 
   return (
     <div className="container mx-auto px-4 py-8">
-      {/* Tactical Header */}
-      <div className="mb-10 text-center relative">
-        <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#121824] border border-border/80 rounded text-xs font-mono text-primary font-bold tracking-widest uppercase mb-3">
-          <Trophy size={14} className="text-primary" />
-          <span>// VERSENYRENDSZER // BAJNOKSÁGOK</span>
-        </div>
-        <h1 className="font-display text-4xl md:text-5xl font-extrabold uppercase tracking-wide text-foreground mb-3">
-          Hivatalos Bajnokságok
+      {/* Page Header */}
+      <div className="mb-8 flex flex-col gap-1.5">
+        <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground">
+          Bajnokságok
         </h1>
-        <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
-          Csatlakozz a kiírt versenyekhez csapatoddal vagy egyénileg, küzdj meg az elismerésért és a díjakért.
+        <p className="text-sm text-muted-foreground max-w-2xl">
+          Aktív és korábbi iskolai versenyek — válassz játékot vagy státuszt a szűréshez.
         </p>
       </div>
 
@@ -331,33 +294,33 @@ export function TournamentsPage() {
             />
             <input
               type="text"
-              placeholder="Verseny nevének keresése..."
+              placeholder="Verseny keresése..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-11 pr-4 bg-[#121824] border border-border/80 rounded font-mono text-sm text-foreground placeholder:text-muted-foreground placeholder:font-sans focus:outline-none focus:border-primary transition-colors"
+              className="w-full h-10 pl-10 pr-4 bg-card border border-border/80 rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
             />
           </div>
         </div>
 
         {/* Filter Group */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-auto h-10 px-3.5 bg-[#121824] border border-border/80 rounded font-mono text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer min-w-[160px]"
+            className="w-full sm:w-auto h-10 px-3.5 bg-card border border-border/80 rounded-lg text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer min-w-[150px]"
           >
-            <option value="">ÖSSZES STÁTUSZ</option>
-            <option value="REGISTRATION">REGISZTRÁCIÓ</option>
-            <option value="IN_PROGRESS">FOLYAMATBAN</option>
-            <option value="COMPLETED">BEFEJEZETT</option>
+            <option value="">Összes státusz</option>
+            <option value="REGISTRATION">Nevezés nyitva</option>
+            <option value="IN_PROGRESS">Folyamatban</option>
+            <option value="COMPLETED">Lezárult</option>
           </select>
 
           <select
             value={teamSizeFilter}
             onChange={(e) => setTeamSizeFilter(e.target.value)}
-            className="w-full sm:w-auto h-10 px-3.5 bg-[#121824] border border-border/80 rounded font-mono text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
+            className="w-full sm:w-auto h-10 px-3.5 bg-card border border-border/80 rounded-lg text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
           >
-            <option value="">ÖSSZES MÉRET</option>
+            <option value="">Összes méret</option>
             <option value="1">1v1</option>
             <option value="2">2v2</option>
             <option value="3">3v3</option>
@@ -369,12 +332,12 @@ export function TournamentsPage() {
           <select
             value={gameFilter}
             onChange={(e) => setGameFilter(e.target.value)}
-            className="w-full sm:w-auto h-10 px-3.5 bg-[#121824] border border-border/80 rounded font-mono text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
+            className="w-full sm:w-auto h-10 px-3.5 bg-card border border-border/80 rounded-lg text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
           >
-            <option value="">ÖSSZES JÁTÉK</option>
+            <option value="">Összes játék</option>
             {games.map((game: Game) => (
               <option key={game.id} value={game.id}>
-                {game.name.toUpperCase()}
+                {game.name}
               </option>
             ))}
           </select>
@@ -382,12 +345,12 @@ export function TournamentsPage() {
           <select
             value={academicYearFilter}
             onChange={(e) => setAcademicYearFilter(e.target.value)}
-            className="w-full sm:w-auto h-10 px-3.5 bg-[#121824] border border-border/80 rounded font-mono text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
+            className="w-full sm:w-auto h-10 px-3.5 bg-card border border-border/80 rounded-lg text-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
           >
-            <option value="">ÖSSZES TANÉV</option>
+            <option value="">Összes tanév</option>
             {availableAcademicYears.map((startYear) => (
               <option key={startYear} value={startYear}>
-                {formatAcademicYear(startYear)} tanév {startYear === currentAcademicYearStart ? "(JELENLEGI)" : ""}
+                {formatAcademicYear(startYear)} {startYear === currentAcademicYearStart ? "(jelenlegi)" : ""}
               </option>
             ))}
           </select>

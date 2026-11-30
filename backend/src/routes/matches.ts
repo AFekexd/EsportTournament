@@ -142,7 +142,7 @@ matchesRouter.patch(
         }
 
         // Check if this is a solo (1v1) tournament
-        const isSoloTournament = match.tournament.game?.teamSize === 1;
+        const isSoloTournament = (match.tournament.teamSize ?? match.tournament.game?.teamSize ?? 1) === 1;
 
         // Validate winner for team matches
         if (winnerId && winnerId !== match.homeTeamId && winnerId !== match.awayTeamId) {
@@ -670,6 +670,117 @@ matchesRouter.get(
     })
 );
 
+// Update match participants manually (organizer+)
+matchesRouter.patch(
+    '/:id/participants',
+    authenticate,
+    asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+        const user = await prisma.user.findUnique({
+            where: { keycloakId: req.user!.sub },
+        });
+
+        if (!user || !['ADMIN', 'ORGANIZER'].includes(user.role)) {
+            throw new ApiError('Csak szervezők módosíthatják a mérkőzés résztvevőit', 403, 'FORBIDDEN');
+        }
+
+        const match = await prisma.match.findUnique({
+            where: { id: req.params.id },
+            include: {
+                tournament: {
+                    include: {
+                        game: true,
+                        entries: true,
+                    },
+                },
+            },
+        });
+
+        if (!match) {
+            throw new ApiError('A meccs nem található', 404, 'NOT_FOUND');
+        }
+
+        const { homeId, awayId } = req.body as {
+            homeId?: string | null;
+            awayId?: string | null;
+        };
+
+        const isSoloTournament = (match.tournament.teamSize ?? match.tournament.game?.teamSize ?? 1) === 1;
+        const validParticipantIds = new Set<string>(
+            match.tournament.entries
+                .map((e) => (isSoloTournament ? e.userId : e.teamId))
+                .filter((id): id is string => Boolean(id))
+        );
+
+        const nextHomeId = homeId === undefined
+            ? (isSoloTournament ? match.homeUserId : match.homeTeamId)
+            : (homeId || null);
+        const nextAwayId = awayId === undefined
+            ? (isSoloTournament ? match.awayUserId : match.awayTeamId)
+            : (awayId || null);
+
+        if (nextHomeId && !validParticipantIds.has(nextHomeId)) {
+            throw new ApiError('Érvénytelen hazai résztvevő (nincs regisztrálva a versenyre)', 400, 'INVALID_PARTICIPANT');
+        }
+        if (nextAwayId && !validParticipantIds.has(nextAwayId)) {
+            throw new ApiError('Érvénytelen vendég résztvevő (nincs regisztrálva a versenyre)', 400, 'INVALID_PARTICIPANT');
+        }
+        if (nextHomeId && nextAwayId && nextHomeId === nextAwayId) {
+            throw new ApiError('Egy résztvevő nem játszhat saját maga ellen', 400, 'DUPLICATE_PARTICIPANT');
+        }
+
+        const updateData: any = isSoloTournament
+            ? {
+                homeUserId: nextHomeId,
+                awayUserId: nextAwayId,
+                homeTeamId: null,
+                awayTeamId: null,
+            }
+            : {
+                homeTeamId: nextHomeId,
+                awayTeamId: nextAwayId,
+                homeUserId: null,
+                awayUserId: null,
+            };
+
+        // If the previous winner is no longer one of the participants, clear winner
+        if (isSoloTournament && match.winnerUserId && match.winnerUserId !== nextHomeId && match.winnerUserId !== nextAwayId) {
+            updateData.winnerUserId = null;
+        }
+        if (!isSoloTournament && match.winnerId && match.winnerId !== nextHomeId && match.winnerId !== nextAwayId) {
+            updateData.winnerId = null;
+        }
+
+        const updatedMatch = await prisma.match.update({
+            where: { id: req.params.id },
+            data: updateData,
+            include: {
+                homeTeam: { select: { id: true, name: true, logoUrl: true } },
+                awayTeam: { select: { id: true, name: true, logoUrl: true } },
+                winner: { select: { id: true, name: true } },
+                homeUser: { select: { id: true, username: true, displayName: true, avatarUrl: true, elo: true } },
+                awayUser: { select: { id: true, username: true, displayName: true, avatarUrl: true, elo: true } },
+                winnerUser: { select: { id: true, username: true, displayName: true } },
+            },
+        });
+
+        await logSystemActivity(
+            'MATCH_PARTICIPANTS_UPDATE',
+            `Match participants updated in '${match.tournament.name}' (R${match.round} P${match.position}) by ${user.username}`,
+            {
+                userId: user.id,
+                metadata: {
+                    matchId: match.id,
+                    tournamentId: match.tournamentId,
+                    homeId: nextHomeId,
+                    awayId: nextAwayId,
+                },
+            }
+        );
+
+        res.json({ success: true, data: updatedMatch });
+    })
+);
+
 // Reset match result (admin only) - clears winner, scores, and status back to PENDING
 matchesRouter.patch(
     '/:id/reset',
@@ -698,7 +809,7 @@ matchesRouter.patch(
             throw new ApiError('A meccs nem található', 404, 'NOT_FOUND');
         }
 
-        const isSoloTournament = match.tournament.game?.teamSize === 1;
+        const isSoloTournament = (match.tournament.teamSize ?? match.tournament.game?.teamSize ?? 1) === 1;
 
         // If match had a winner, we may need to undo ELO changes
         // Note: This is a simplified approach - in production you'd want to track ELO history

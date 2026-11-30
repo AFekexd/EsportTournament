@@ -411,9 +411,8 @@ export function TournamentBracket({
           A sorsolás még nem készült el
         </h3>
         <p className="max-w-md mx-auto">
-          Kattints a "Bracket generálása" gombra a sorsolás elkészítéséhez. A
-          rendszer automatikusan párosítja a versenyzőket az erősorrend (seed)
-          alapján.
+          Kattints a "Bracket generálása" gombra az automatikus sorsoláshoz, vagy
+          a "Manuális bracket" gombra az egyedi párosítások összeállításához.
         </p>
       </div>
     );

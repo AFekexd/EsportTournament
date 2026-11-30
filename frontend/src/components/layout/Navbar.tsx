@@ -337,7 +337,7 @@ export function Navbar() {
                       </span>
                     )}
                   </div>
-                  <div className="flex h-9 w-9 items-center justify-center rounded border border-border/80 bg-[#0B0F17] overflow-hidden">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border/80 bg-card overflow-hidden">
                     {user.avatarUrl ? (
                       <img
                         key={user.avatarUrl}
@@ -355,9 +355,9 @@ export function Navbar() {
                   </div>
                 </Link>
                 <button
-                  className="flex h-9 w-9 items-center justify-center rounded border border-transparent hover:border-border/60 text-muted-foreground transition-all hover:bg-[#121824] hover:text-destructive"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-transparent hover:border-border/60 text-muted-foreground transition-all hover:bg-card hover:text-destructive"
                   onClick={logout}
-                  aria-label="Logout"
+                  aria-label="Kijelentkezés"
                 >
                   <LogOut size={16} />
                 </button>

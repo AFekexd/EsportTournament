@@ -1,11 +1,64 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 
+export interface FeaturedTournamentSummary {
+  id: string;
+  name: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  streamUrl?: string | null;
+  format: string;
+  status: string;
+  teamSize?: number | null;
+  maxTeams: number;
+  startDate: string;
+  registrationDeadline: string;
+  game?: {
+    id: string;
+    name: string;
+    imageUrl?: string | null;
+    teamSize?: number | null;
+  } | null;
+  _count?: {
+    entries: number;
+  };
+}
+
+export interface RecentMatchSummary {
+  id: string;
+  homeScore?: number | null;
+  awayScore?: number | null;
+  winnerId?: string | null;
+  winnerUserId?: string | null;
+  playedAt?: string | null;
+  tournament?: {
+    id: string;
+    name: string;
+    game?: { name: string } | null;
+  } | null;
+  homeTeam?: { id: string; name: string; logoUrl?: string | null } | null;
+  awayTeam?: { id: string; name: string; logoUrl?: string | null } | null;
+  homeUser?: { id: string; username: string; displayName?: string | null; avatarUrl?: string | null } | null;
+  awayUser?: { id: string; username: string; displayName?: string | null; avatarUrl?: string | null } | null;
+}
+
+export interface TopPlayerSummary {
+  id: string;
+  username: string;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  elo: number;
+}
+
 export interface Stats {
   activeTournaments: number;
   registeredUsers: number;
   createdTeams: number;
   playedMatches: number;
+  availableComputers?: number;
+  featuredTournaments?: FeaturedTournamentSummary[];
+  recentMatches?: RecentMatchSummary[];
+  topPlayers?: TopPlayerSummary[];
 }
 
 interface StatsState {

@@ -261,6 +261,82 @@ export const generateBracket = createAsyncThunk(
     }
 );
 
+export const createManualBracket = createAsyncThunk(
+    'tournaments/createManualBracket',
+    async ({
+        tournamentId,
+        bracketSize,
+        matches,
+        autoAdvanceByes = true,
+    }: {
+        tournamentId: string;
+        bracketSize?: number;
+        matches: Array<{
+            round: number;
+            position: number;
+            bracketType?: 'UPPER' | 'LOWER' | 'GRAND_FINAL';
+            homeId?: string | null;
+            awayId?: string | null;
+        }>;
+        autoAdvanceByes?: boolean;
+    }) => {
+        const token = getToken();
+
+        if (!token) throw new Error('Nincs bejelentkezve!');
+
+        const response = await fetch(`${API_URL}/tournaments/${tournamentId}/manual-bracket`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ bracketSize, matches, autoAdvanceByes }),
+        });
+
+        const result: ApiResponse<Match[]> = await response.json();
+
+        if (!result.success) {
+            throw new Error(result.error?.message || 'Nem sikerült létrehozni a manuális bracketet');
+        }
+
+        return { tournamentId, matches: result.data || [] };
+    }
+);
+
+export const updateMatchParticipants = createAsyncThunk(
+    'tournaments/updateMatchParticipants',
+    async ({
+        matchId,
+        homeId,
+        awayId,
+    }: {
+        matchId: string;
+        homeId?: string | null;
+        awayId?: string | null;
+    }) => {
+        const token = getToken();
+
+        if (!token) throw new Error('Nincs bejelentkezve!');
+
+        const response = await fetch(`${API_URL}/matches/${matchId}/participants`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ homeId, awayId }),
+        });
+
+        const result: ApiResponse<Match> = await response.json();
+
+        if (!result.success) {
+            throw new Error(result.error?.message || 'Nem sikerült módosítani a résztvevőket');
+        }
+
+        return result.data!;
+    }
+);
+
 export const deleteBracket = createAsyncThunk(
     'tournaments/deleteBracket',
     async (tournamentId: string) => {
@@ -536,6 +612,40 @@ const tournamentsSlice = createSlice({
             .addCase(generateBracket.rejected, (state, action) => {
                 state.isLoading = false;
                 state.error = action.error.message || 'Failed to generate bracket';
+            })
+            // Create manual bracket
+            .addCase(createManualBracket.pending, (state) => {
+                state.updateLoading = true;
+                state.error = null;
+            })
+            .addCase(createManualBracket.fulfilled, (state, action) => {
+                state.updateLoading = false;
+                if (state.currentTournament?.id === action.payload.tournamentId) {
+                    state.currentTournament.matches = action.payload.matches;
+                    state.currentTournament.status = 'IN_PROGRESS';
+                }
+            })
+            .addCase(createManualBracket.rejected, (state, action) => {
+                state.updateLoading = false;
+                state.error = action.error.message || 'Nem sikerült létrehozni a manuális bracketet';
+            })
+            // Update match participants
+            .addCase(updateMatchParticipants.pending, (state) => {
+                state.updateLoading = true;
+                state.error = null;
+            })
+            .addCase(updateMatchParticipants.fulfilled, (state, action) => {
+                state.updateLoading = false;
+                if (state.currentTournament?.matches) {
+                    const index = state.currentTournament.matches.findIndex(m => m.id === action.payload.id);
+                    if (index !== -1) {
+                        state.currentTournament.matches[index] = action.payload;
+                    }
+                }
+            })
+            .addCase(updateMatchParticipants.rejected, (state, action) => {
+                state.updateLoading = false;
+                state.error = action.error.message || 'Nem sikerült módosítani a résztvevőket';
             })
             // Delete bracket
             .addCase(deleteBracket.pending, (state) => {

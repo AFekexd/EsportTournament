@@ -1040,6 +1040,319 @@ tournamentsRouter.post(
     })
 );
 
+// Create manual bracket for tournament (organizer+)
+tournamentsRouter.post(
+    '/:id/manual-bracket',
+    authenticate,
+    asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+        const user = await prisma.user.findUnique({
+            where: { keycloakId: req.user!.sub },
+        });
+
+        if (!user || ![UserRole.ADMIN, UserRole.ORGANIZER].includes(user.role as UserRole)) {
+            throw new ApiError('Csak szervezők hozhatnak létre manuális ágrajzot', 403, 'FORBIDDEN');
+        }
+
+        const tournament = await prisma.tournament.findUnique({
+            where: { id: req.params.id },
+            include: {
+                game: true,
+                entries: {
+                    include: {
+                        team: true,
+                        user: true,
+                    },
+                },
+            },
+        });
+
+        if (!tournament) {
+            throw new ApiError('A verseny nem található', 404, 'NOT_FOUND');
+        }
+
+        const {
+            bracketSize: requestedBracketSize,
+            matches: inputMatches,
+            autoAdvanceByes = true,
+        } = req.body as {
+            bracketSize?: number;
+            matches?: Array<{
+                round: number;
+                position: number;
+                bracketType?: 'UPPER' | 'LOWER' | 'GRAND_FINAL';
+                homeId?: string | null;
+                awayId?: string | null;
+            }>;
+            autoAdvanceByes?: boolean;
+        };
+
+        if (!Array.isArray(inputMatches)) {
+            throw new ApiError('Érvénytelen mérkőzés lista', 400, 'INVALID_MATCHES');
+        }
+
+        const teamSize = tournament.teamSize ?? tournament.game?.teamSize ?? 1;
+        const isSoloTournament = teamSize === 1;
+
+        // Build set of valid registered participant IDs
+        const validParticipantIds = new Set<string>(
+            tournament.entries
+                .map((e) => (isSoloTournament ? e.userId : e.teamId))
+                .filter((id): id is string => Boolean(id))
+        );
+
+        // Validate participant IDs in submitted matches
+        for (const m of inputMatches) {
+            if (m.homeId && !validParticipantIds.has(m.homeId)) {
+                throw new ApiError('Érvénytelen hazai résztvevő (nincs regisztrálva a versenyre)', 400, 'INVALID_PARTICIPANT');
+            }
+            if (m.awayId && !validParticipantIds.has(m.awayId)) {
+                throw new ApiError('Érvénytelen vendég résztvevő (nincs regisztrálva a versenyre)', 400, 'INVALID_PARTICIPANT');
+            }
+            if (m.homeId && m.awayId && m.homeId === m.awayId) {
+                throw new ApiError('Egy résztvevő nem játszhat saját maga ellen', 400, 'DUPLICATE_PARTICIPANT');
+            }
+        }
+
+        const matchesToCreate: any[] = [];
+
+        if (tournament.format === 'ROUND_ROBIN' || tournament.format === 'SWISS') {
+            if (inputMatches.length === 0) {
+                throw new ApiError('Legalább 1 mérkőzést meg kell adni', 400, 'NO_MATCHES');
+            }
+
+            // Group & normalize positions per round
+            const sorted = [...inputMatches].sort((a, b) => (a.round - b.round) || (a.position - b.position));
+            for (const m of sorted) {
+                const round = Math.max(1, parseInt(String(m.round), 10) || 1);
+                const position = Math.max(1, parseInt(String(m.position), 10) || 1);
+
+                matchesToCreate.push({
+                    tournamentId: tournament.id,
+                    round,
+                    position,
+                    bracketType: 'UPPER',
+                    homeTeamId: isSoloTournament ? null : (m.homeId || null),
+                    awayTeamId: isSoloTournament ? null : (m.awayId || null),
+                    homeUserId: isSoloTournament ? (m.homeId || null) : null,
+                    awayUserId: isSoloTournament ? (m.awayId || null) : null,
+                    status: 'PENDING',
+                });
+            }
+        } else {
+            // SINGLE_ELIMINATION or DOUBLE_ELIMINATION
+            const validSizes = [2, 4, 8, 16, 32, 64];
+            let bracketSize = requestedBracketSize ? parseInt(String(requestedBracketSize), 10) : 0;
+
+            if (!bracketSize) {
+                const needed = Math.max(2, inputMatches.length * 2);
+                bracketSize = Math.pow(2, Math.ceil(Math.log2(needed)));
+            }
+
+            if (!validSizes.includes(bracketSize)) {
+                throw new ApiError('A bracket méretének 2 hatványának kell lennie (2, 4, 8, 16, 32 vagy 64)', 400, 'INVALID_BRACKET_SIZE');
+            }
+
+            const numRounds = Math.log2(bracketSize);
+            const firstRoundMatches = bracketSize / 2;
+
+            // Validate no participant appears more than once in Round 1
+            const usedParticipants = new Set<string>();
+            const round1ByPos = new Map<number, { homeId?: string | null; awayId?: string | null }>();
+
+            for (const m of inputMatches) {
+                if (m.round !== 1 && m.round !== undefined) continue;
+                const pos = parseInt(String(m.position), 10);
+                if (pos < 1 || pos > firstRoundMatches) continue;
+
+                if (m.homeId) {
+                    if (usedParticipants.has(m.homeId)) {
+                        throw new ApiError('Egy résztvevő csak egyszer szerepelhet az első körben', 400, 'DUPLICATE_PARTICIPANT');
+                    }
+                    usedParticipants.add(m.homeId);
+                }
+                if (m.awayId) {
+                    if (usedParticipants.has(m.awayId)) {
+                        throw new ApiError('Egy résztvevő csak egyszer szerepelhet az első körben', 400, 'DUPLICATE_PARTICIPANT');
+                    }
+                    usedParticipants.add(m.awayId);
+                }
+
+                round1ByPos.set(pos, { homeId: m.homeId || null, awayId: m.awayId || null });
+            }
+
+            // Round 1 Upper matches
+            for (let pos = 1; pos <= firstRoundMatches; pos++) {
+                const slot = round1ByPos.get(pos);
+                const homeId = slot?.homeId || null;
+                const awayId = slot?.awayId || null;
+
+                matchesToCreate.push({
+                    tournamentId: tournament.id,
+                    round: 1,
+                    position: pos,
+                    bracketType: 'UPPER',
+                    homeTeamId: isSoloTournament ? null : homeId,
+                    awayTeamId: isSoloTournament ? null : awayId,
+                    homeUserId: isSoloTournament ? homeId : null,
+                    awayUserId: isSoloTournament ? awayId : null,
+                    status: 'PENDING',
+                    winnerId: null,
+                    winnerUserId: null,
+                });
+            }
+
+            // Subsequent Upper bracket rounds
+            let matchesInRound = firstRoundMatches / 2;
+            for (let round = 2; round <= numRounds; round++) {
+                for (let pos = 1; pos <= matchesInRound; pos++) {
+                    matchesToCreate.push({
+                        tournamentId: tournament.id,
+                        round,
+                        position: pos,
+                        bracketType: 'UPPER',
+                        homeTeamId: null,
+                        awayTeamId: null,
+                        homeUserId: null,
+                        awayUserId: null,
+                        status: 'PENDING',
+                    });
+                }
+                matchesInRound = matchesInRound / 2;
+            }
+
+            // Double Elimination: Lower bracket + Grand Final
+            if (tournament.format === 'DOUBLE_ELIMINATION') {
+                const lowerBracketRounds = numRounds > 1 ? (numRounds - 1) * 2 : 1;
+                let lowerMatchesInRound = Math.max(1, firstRoundMatches / 2);
+
+                for (let lowerRound = 1; lowerRound <= lowerBracketRounds; lowerRound++) {
+                    for (let pos = 1; pos <= lowerMatchesInRound; pos++) {
+                        matchesToCreate.push({
+                            tournamentId: tournament.id,
+                            round: lowerRound,
+                            position: pos,
+                            bracketType: 'LOWER',
+                            homeTeamId: null,
+                            awayTeamId: null,
+                            homeUserId: null,
+                            awayUserId: null,
+                            status: 'PENDING',
+                        });
+                    }
+                    if (lowerRound % 2 === 0) {
+                        lowerMatchesInRound = Math.max(1, lowerMatchesInRound / 2);
+                    }
+                }
+
+                matchesToCreate.push({
+                    tournamentId: tournament.id,
+                    round: 1,
+                    position: 1,
+                    bracketType: 'GRAND_FINAL',
+                    homeTeamId: null,
+                    awayTeamId: null,
+                    homeUserId: null,
+                    awayUserId: null,
+                    status: 'PENDING',
+                });
+            }
+        }
+
+        // Replace existing matches
+        await prisma.match.deleteMany({ where: { tournamentId: tournament.id } });
+        await prisma.match.createMany({ data: matchesToCreate });
+
+        // Update tournament status to IN_PROGRESS
+        await prisma.tournament.update({
+            where: { id: tournament.id },
+            data: { status: 'IN_PROGRESS' },
+        });
+
+        // Auto-advance Round 1 byes for elimination formats if enabled
+        if (autoAdvanceByes && tournament.format !== 'ROUND_ROBIN' && tournament.format !== 'SWISS') {
+            const round1Matches = await prisma.match.findMany({
+                where: {
+                    tournamentId: tournament.id,
+                    bracketType: 'UPPER',
+                    round: 1,
+                },
+                orderBy: { position: 'asc' },
+            });
+
+            for (const match of round1Matches) {
+                const hasHome = isSoloTournament ? !!match.homeUserId : !!match.homeTeamId;
+                const hasAway = isSoloTournament ? !!match.awayUserId : !!match.awayTeamId;
+
+                if ((hasHome && !hasAway) || (!hasHome && hasAway)) {
+                    const winnerId = hasHome
+                        ? (isSoloTournament ? match.homeUserId : match.homeTeamId)
+                        : (isSoloTournament ? match.awayUserId : match.awayTeamId);
+
+                    await prisma.match.update({
+                        where: { id: match.id },
+                        data: {
+                            status: 'COMPLETED',
+                            ...(isSoloTournament ? { winnerUserId: winnerId } : { winnerId }),
+                            playedAt: new Date(),
+                        },
+                    });
+
+                    const nextRound = match.round + 1;
+                    const nextPosition = Math.ceil(match.position / 2);
+                    const isHomeSlot = match.position % 2 === 1;
+
+                    const nextMatch = await prisma.match.findFirst({
+                        where: {
+                            tournamentId: tournament.id,
+                            round: nextRound,
+                            position: nextPosition,
+                            bracketType: 'UPPER',
+                        },
+                    });
+
+                    if (nextMatch) {
+                        await prisma.match.update({
+                            where: { id: nextMatch.id },
+                            data: isSoloTournament
+                                ? (isHomeSlot ? { homeUserId: winnerId } : { awayUserId: winnerId })
+                                : (isHomeSlot ? { homeTeamId: winnerId } : { awayTeamId: winnerId }),
+                        });
+                    }
+                }
+            }
+        }
+
+        const finalMatches = await prisma.match.findMany({
+            where: { tournamentId: tournament.id },
+            include: {
+                homeTeam: { select: { id: true, name: true, logoUrl: true } },
+                awayTeam: { select: { id: true, name: true, logoUrl: true } },
+                winner: { select: { id: true, name: true } },
+                homeUser: { select: { id: true, username: true, displayName: true, avatarUrl: true, elo: true } },
+                awayUser: { select: { id: true, username: true, displayName: true, avatarUrl: true, elo: true } },
+                winnerUser: { select: { id: true, username: true, displayName: true } },
+            },
+            orderBy: [{ bracketType: 'asc' }, { round: 'asc' }, { position: 'asc' }],
+        });
+
+        await logSystemActivity(
+            'TOURNAMENT_CREATE_MANUAL_BRACKET',
+            `Manual bracket created for tournament '${tournament.name}' by ${user.username}`,
+            {
+                userId: user.id,
+                metadata: {
+                    tournamentId: tournament.id,
+                    matchCount: finalMatches.length,
+                    format: tournament.format,
+                    autoAdvanceByes,
+                }
+            }
+        );
+
+        res.json({ success: true, data: finalMatches });
+    })
+);
+
 // Update tournament entry stats (qualifier points, matches played)
 tournamentsRouter.patch(
     '/:id/entries/:entryId',
