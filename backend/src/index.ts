@@ -31,7 +31,6 @@ import { setIo } from './services/socket.js';
 
 // Kiosk Routes
 import { steamRouter } from './routes/steam.js';
-import { changeRequestsRouter } from './routes/changeRequests.js';
 
 // Kiosk Routes
 import { kioskRouter } from './routes/kiosk.js';
@@ -140,7 +139,6 @@ app.use('/api/supervisors', supervisorsRouter);
 app.use('/api/logs', logsRouter);
 app.use('/api/steam', steamRouter);
 
-app.use('/api/change-requests', changeRequestsRouter);
 app.use('/api/changelog', changelogRouter);
 
 app.use('/api/bug-reports', bugReportsRouter);

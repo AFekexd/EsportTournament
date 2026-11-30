@@ -11,7 +11,6 @@ import {
   TrendingUp,
   Monitor,
   ClipboardList,
-  FileQuestion,
   GitCommit,
   Bug,
   ScrollText,
@@ -74,13 +73,6 @@ const adminItems: NavItem[] = [
     label: "Napló",
     roles: ["ADMIN"],
   },
-  {
-    to: "/admin/requests",
-    icon: <FileQuestion size={19} />,
-    label: "Kérelmek",
-    roles: ["ADMIN", "ORGANIZER", "MODERATOR"],
-    badge: true,
-  },
 ];
 
 export function Sidebar() {
@@ -88,7 +80,6 @@ export function Sidebar() {
   const dispatch = useAppDispatch();
   const isOpen = useAppSelector((state) => state.ui.sidebarOpen);
   const { user, isAuthenticated } = useAuth();
-  const [requestCount, setRequestCount] = useState(0);
 
   // Changelog State
   const [showChangelog, setShowChangelog] = useState(false);
@@ -96,20 +87,6 @@ export function Sidebar() {
   const [hasUpdate, setHasUpdate] = useState(false);
 
   useEffect(() => {
-    const fetchStats = async () => {
-      if (user && ["ADMIN", "ORGANIZER", "MODERATOR"].includes(user.role)) {
-        try {
-          const res = await apiFetch(`${API_URL}/change-requests/stats`);
-          const data = await res.json();
-          if (data.success) {
-            setRequestCount(data.data.pendingCount);
-          }
-        } catch (error) {
-          console.error("Failed to fetch request stats", error);
-        }
-      }
-    };
-
     const fetchVersion = async () => {
       try {
         const res = await apiFetch(`${API_URL}/changelog`);
@@ -128,26 +105,8 @@ export function Sidebar() {
       }
     };
 
-    // Fetch version regardless of auth
     fetchVersion();
-
-    if (isAuthenticated) {
-      fetchStats();
-
-      // Listen for updates from RequestsPage
-      window.addEventListener("requests-updated", fetchStats);
-
-      // Poll every minute
-      const interval = setInterval(() => {
-        fetchStats();
-      }, 60000);
-
-      return () => {
-        clearInterval(interval);
-        window.removeEventListener("requests-updated", fetchStats);
-      };
-    }
-  }, [user, isAuthenticated]);
+  }, []);
 
   const isActive = (path: string) => {
     if (path === "/") return location.pathname === "/";
@@ -264,29 +223,15 @@ export function Sidebar() {
                         } ${!isOpen && "justify-center px-0"}`}
                       title={!isOpen ? item.label : undefined}
                     >
-                      <div className="relative">
-                        <span
-                          className={`transition-colors ${isActive(item.to)
-                            ? "text-primary"
-                            : "text-muted-foreground group-hover:text-foreground"
-                            }`}
-                        >
-                          {item.icon}
-                        </span>
-                        {!isOpen && (item as any).badge && requestCount > 0 && (
-                          <span className="absolute -top-1 -right-1 block h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-card" />
-                        )}
-                      </div>
-                      {isOpen && (
-                        <div className="flex items-center justify-between flex-1">
-                          <span>{item.label}</span>
-                          {(item as any).badge && requestCount > 0 && (
-                            <span className="bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full">
-                              {requestCount}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      <span
+                        className={`transition-colors ${isActive(item.to)
+                          ? "text-primary"
+                          : "text-muted-foreground group-hover:text-foreground"
+                          }`}
+                      >
+                        {item.icon}
+                      </span>
+                      {isOpen && <span>{item.label}</span>}
                     </Link>
                   ))}
                 </div>

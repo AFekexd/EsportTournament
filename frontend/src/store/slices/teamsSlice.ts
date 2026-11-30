@@ -32,8 +32,8 @@ const initialState: TeamsState = {
 
 export const fetchTeams = createAsyncThunk(
     'teams/fetchTeams',
-    async ({ page = 1, search, my }: { page?: number; search?: string; my?: boolean }) => {
-        const params = new URLSearchParams({ page: String(page), limit: '12' });
+    async ({ page = 1, limit = 12, search, my }: { page?: number; limit?: number; search?: string; my?: boolean }) => {
+        const params = new URLSearchParams({ page: String(page), limit: String(limit) });
         if (search) params.append('search', search);
         if (my) params.append('my', 'true');
 
@@ -78,7 +78,14 @@ export const fetchTeam = createAsyncThunk(
 
 export const createTeam = createAsyncThunk(
     'teams/createTeam',
-    async (teamData: { name: string; description?: string; logoUrl?: string; coverUrl?: string }) => {
+    async (teamData: {
+        name: string;
+        description?: string;
+        logoUrl?: string;
+        coverUrl?: string;
+        ownerId?: string;
+        memberIds?: string[];
+    }) => {
         const response = await apiFetch(`${API_URL}/teams`, {
             method: 'POST',
             headers: {
@@ -170,6 +177,27 @@ export const deleteTeam = createAsyncThunk(
         }
 
         return id;
+    }
+);
+
+export const addTeamMember = createAsyncThunk(
+    'teams/addTeamMember',
+    async ({ teamId, userId }: { teamId: string; userId: string }) => {
+        const response = await apiFetch(`${API_URL}/teams/${teamId}/members`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ userId }),
+        });
+
+        const result: ApiResponse<any> = await response.json();
+
+        if (!result.success) {
+            throw new Error(result.error?.message || 'Nem sikerült hozzáadni a tagot');
+        }
+
+        return { teamId, member: result.data };
     }
 );
 
@@ -303,6 +331,20 @@ const teamsSlice = createSlice({
                 state.myTeams = state.myTeams.filter(t => t.id !== action.payload);
                 if (state.currentTeam?.id === action.payload) {
                     state.currentTeam = null;
+                }
+            })
+            // Add member (admin)
+            .addCase(addTeamMember.fulfilled, (state, action) => {
+                if (state.currentTeam?.id === action.payload.teamId) {
+                    if (!state.currentTeam.members) {
+                        state.currentTeam.members = [];
+                    }
+                    const exists = state.currentTeam.members.some(
+                        (m) => m.userId === action.payload.member.userId
+                    );
+                    if (!exists) {
+                        state.currentTeam.members.push(action.payload.member);
+                    }
                 }
             })
             // Remove member

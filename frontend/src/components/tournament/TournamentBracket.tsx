@@ -10,17 +10,33 @@ interface TournamentBracketProps {
 
 // Helper to get participant name (team or user)
 function getParticipantName(match: Match, side: "home" | "away"): string {
+  const hasHome = Boolean(match.homeUser || match.homeTeam);
+  const hasAway = Boolean(match.awayUser || match.awayTeam);
+
   if (side === "home") {
     if (match.homeUser) {
       return match.homeUser.displayName || match.homeUser.username;
     }
-    return match.homeTeam?.name || "Ismeretlen";
+    if (match.homeTeam?.name) {
+      return match.homeTeam.name;
+    }
+    return match.round === 1 && hasAway ? "BYE" : "Továbbjutó";
   } else {
     if (match.awayUser) {
       return match.awayUser.displayName || match.awayUser.username;
     }
-    return match.awayTeam?.name || "Ismeretlen";
+    if (match.awayTeam?.name) {
+      return match.awayTeam.name;
+    }
+    return match.round === 1 && hasHome ? "BYE" : "Továbbjutó";
   }
+}
+
+function isEmptySlot(match: Match, side: "home" | "away"): boolean {
+  if (side === "home") {
+    return !match.homeUser && !match.homeTeam;
+  }
+  return !match.awayUser && !match.awayTeam;
 }
 
 // Helper to check if participant is winner
@@ -68,14 +84,18 @@ function MatchCard({
       data-position={match.position}
     >
       <div className={`match-team ${isWinner(match, "home") ? "winner" : ""}`}>
-        <span className="team-name">{getParticipantName(match, "home")}</span>
+        <span className={`team-name ${isEmptySlot(match, "home") ? "opacity-50 italic" : ""}`}>
+          {getParticipantName(match, "home")}
+        </span>
         {match.homeScore !== null && match.homeScore !== undefined && (
           <span className="team-score">{match.homeScore}</span>
         )}
       </div>
       <div className="match-divider">vs</div>
       <div className={`match-team ${isWinner(match, "away") ? "winner" : ""}`}>
-        <span className="team-name">{getParticipantName(match, "away")}</span>
+        <span className={`team-name ${isEmptySlot(match, "away") ? "opacity-50 italic" : ""}`}>
+          {getParticipantName(match, "away")}
+        </span>
         {match.awayScore !== null && match.awayScore !== undefined && (
           <span className="team-score">{match.awayScore}</span>
         )}

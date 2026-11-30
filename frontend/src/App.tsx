@@ -25,7 +25,6 @@ const SettingsPage = lazy(() => import("./pages/Settings").then(m => ({ default:
 const NotificationsPage = lazy(() => import("./pages/Notifications").then(m => ({ default: m.NotificationsPage })));
 const AdminPage = lazy(() => import("./pages/Admin").then(m => ({ default: m.AdminPage })));
 const SchedulePage = lazy(() => import("./pages/SchedulePage").then(m => ({ default: m.SchedulePage })));
-const RequestsPage = lazy(() => import("./pages/admin/RequestsPage"));
 const ReleasesPage = lazy(() => import("./pages/admin/ReleasesPage"));
 const AdminLogs = lazy(() => import("./components/admin/AdminLogs").then(m => ({ default: m.AdminLogs })));
 const DiscordCallbackPage = lazy(() => import("./pages/DiscordCallbackPage").then(m => ({ default: m.DiscordCallbackPage })));
@@ -129,7 +128,6 @@ function AppContent() {
                 <Route path="settings" element={<SettingsPage />} />
 
                 <Route path="admin" element={<AdminPage />} />
-                <Route path="admin/requests" element={<RequestsPage />} />
                 <Route path="admin/releases" element={<ReleasesPage />} />
                 <Route path="admin/logs" element={<AdminLogs />} />
                 <Route path="teacher/time" element={<Navigate to="/booking" replace />} />

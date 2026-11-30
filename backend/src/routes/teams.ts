@@ -129,9 +129,16 @@ teamsRouter.post(
     '/',
     authenticate,
     asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-        const { name, description, logoUrl, coverUrl } = req.body;
+        const { name, description, logoUrl, coverUrl, ownerId, memberIds } = req.body as {
+            name: string;
+            description?: string;
+            logoUrl?: string;
+            coverUrl?: string;
+            ownerId?: string;
+            memberIds?: string[];
+        };
 
-        if (!name || name.length < 3) {
+        if (!name || name.trim().length < 3) {
             throw new ApiError('A csapatnévnek legalább 3 karakternek kell lennie', 400, 'INVALID_NAME');
         }
 
@@ -141,6 +148,30 @@ teamsRouter.post(
 
         if (!user) {
             throw new ApiError('Felhasználó nem található', 404, 'USER_NOT_FOUND');
+        }
+
+        const isAdminOrOrg = ['ADMIN', 'ORGANIZER'].includes(user.role);
+
+        // Determine owner & initial members (admins/organizers can create teams for other users)
+        let actualOwnerId = user.id;
+        let uniqueMemberIds: string[] = [user.id];
+
+        if (isAdminOrOrg && (ownerId || (Array.isArray(memberIds) && memberIds.length > 0))) {
+            const providedMembers = Array.isArray(memberIds)
+                ? memberIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+                : [];
+
+            actualOwnerId = (ownerId && ownerId.trim()) || providedMembers[0] || user.id;
+            uniqueMemberIds = Array.from(new Set([actualOwnerId, ...providedMembers]));
+
+            // Verify all target users exist
+            const existingUsers = await prisma.user.findMany({
+                where: { id: { in: uniqueMemberIds } },
+                select: { id: true },
+            });
+            if (existingUsers.length !== uniqueMemberIds.length) {
+                throw new ApiError('Egy vagy több kiválasztott felhasználó nem található', 400, 'INVALID_MEMBERS');
+            }
         }
 
         // Process logo image safely
@@ -165,24 +196,32 @@ teamsRouter.post(
 
         const team = await prisma.team.create({
             data: {
-                name,
+                name: name.trim(),
                 description,
                 logoUrl: processedLogoUrl || null,
                 coverUrl: processedCoverUrl || null,
                 joinCode: generateJoinCode(),
-                ownerId: user.id,
+                ownerId: actualOwnerId,
                 members: {
-                    create: {
-                        userId: user.id,
-                        role: 'CAPTAIN',
-                    },
+                    create: uniqueMemberIds.map((memberUserId) => ({
+                        userId: memberUserId,
+                        role: memberUserId === actualOwnerId ? 'CAPTAIN' : 'MEMBER',
+                    })),
                 },
             },
             include: {
                 owner: { select: { id: true, username: true, displayName: true } },
                 members: {
                     include: {
-                        user: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+                        user: {
+                            select: {
+                                id: true,
+                                username: true,
+                                displayName: true,
+                                avatarUrl: true,
+                                ranks: true,
+                            },
+                        },
                     },
                 },
             },
@@ -191,20 +230,24 @@ teamsRouter.post(
         // Log team creation
         await logSystemActivity(
             'TEAM_CREATE',
-            `Team '${team.name}' created by ${user.username}`,
+            `Team '${team.name}' created by ${user.username}${actualOwnerId !== user.id ? ' (admin on behalf of others)' : ''}`,
             {
                 userId: user.id,
                 metadata: {
                     teamId: team.id,
-                    teamName: team.name
+                    teamName: team.name,
+                    ownerId: actualOwnerId,
+                    memberCount: uniqueMemberIds.length,
                 }
             }
         );
 
-        // Web-Discord Sync
+        // Web-Discord Sync (best-effort)
         const { webSyncService } = await import('../services/webSyncService.js');
-        await webSyncService.onTeamCreated(user.id, team.id);
-        await webSyncService.onTeamJoin(user.id, team.id); // Owner joins automatically
+        await webSyncService.onTeamCreated(actualOwnerId, team.id).catch(() => {});
+        await Promise.allSettled(
+            uniqueMemberIds.map((memberUserId) => webSyncService.onTeamJoin(memberUserId, team.id))
+        );
 
         res.status(201).json({ success: true, data: team });
     })
@@ -288,44 +331,6 @@ teamsRouter.patch(
                 throw new ApiError(err.message || 'Érvénytelen borítókép', 400, 'INVALID_IMAGE');
             }
         }
-
-        // If not Admin/Organizer, create Change Request instead of immediate update
-        if (!['ADMIN', 'ORGANIZER', 'MODERATOR'].includes(user.role)) {
-            // Check for existing pending request
-            const existingRequest = await prisma.changeRequest.findFirst({
-                where: {
-                    entityId: req.params.id,
-                    type: 'TEAM_PROFILE',
-                    status: 'PENDING'
-                }
-            });
-
-            if (existingRequest) {
-                throw new ApiError('Ennek a csapatnak már van függőben lévő kérelme.', 400, 'DUPLICATE_REQUEST');
-            }
-
-            await prisma.changeRequest.create({
-                data: {
-                    type: 'TEAM_PROFILE',
-                    entityId: req.params.id,
-                    requesterId: user.id,
-                    data: {
-                        ...(name && { name }),
-                        ...(description !== undefined && { description }),
-                        ...(processedLogoUrl !== undefined && { logoUrl: processedLogoUrl }),
-                        ...(processedCoverUrl !== undefined && { coverUrl: processedCoverUrl }),
-                    }
-                }
-            });
-
-            res.status(202).json({
-                success: true,
-                message: 'A változtatások jóváhagyásra várnak.',
-                data: team // Return current data
-            });
-            return;
-        }
-
 
         const updateData: any = {
             ...(name && { name }),
@@ -522,6 +527,84 @@ teamsRouter.post(
         await webSyncService.onTeamLeave(user.id, team.id);
 
         res.json({ success: true, message: 'Left team successfully' });
+    })
+);
+
+// Add member directly to team (admin/organizer only)
+teamsRouter.post(
+    '/:id/members',
+    authenticate,
+    asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+        const currentUser = await prisma.user.findUnique({
+            where: { keycloakId: req.user!.sub },
+        });
+
+        if (!currentUser || !['ADMIN', 'ORGANIZER'].includes(currentUser.role)) {
+            throw new ApiError('Csak adminisztrátorok és szervezők adhatnak hozzá közvetlenül tagot', 403, 'FORBIDDEN');
+        }
+
+        const { userId } = req.body as { userId?: string };
+        if (!userId) {
+            throw new ApiError('A felhasználó azonosítója kötelező', 400, 'MISSING_USER_ID');
+        }
+
+        const [team, targetUser] = await Promise.all([
+            prisma.team.findUnique({ where: { id: req.params.id } }),
+            prisma.user.findUnique({ where: { id: userId } }),
+        ]);
+
+        if (!team) {
+            throw new ApiError('Csapat nem található', 404, 'NOT_FOUND');
+        }
+        if (!targetUser) {
+            throw new ApiError('Felhasználó nem található', 404, 'USER_NOT_FOUND');
+        }
+
+        const existingMember = await prisma.teamMember.findUnique({
+            where: { userId_teamId: { userId: targetUser.id, teamId: team.id } },
+        });
+        if (existingMember) {
+            throw new ApiError('Ez a felhasználó már tagja a csapatnak', 400, 'ALREADY_MEMBER');
+        }
+
+        const member = await prisma.teamMember.create({
+            data: {
+                userId: targetUser.id,
+                teamId: team.id,
+                role: 'MEMBER',
+            },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        displayName: true,
+                        avatarUrl: true,
+                        elo: true,
+                        role: true,
+                        ranks: true,
+                    },
+                },
+            },
+        });
+
+        await logSystemActivity(
+            'TEAM_ADMIN_ADD_MEMBER',
+            `User ${targetUser.username} added to team '${team.name}' by ${currentUser.username}`,
+            {
+                userId: targetUser.id,
+                adminId: currentUser.id,
+                metadata: {
+                    teamId: team.id,
+                    teamName: team.name,
+                },
+            }
+        );
+
+        const { webSyncService } = await import('../services/webSyncService.js');
+        await webSyncService.onTeamJoin(targetUser.id, team.id).catch(() => {});
+
+        res.status(201).json({ success: true, data: member });
     })
 );
 

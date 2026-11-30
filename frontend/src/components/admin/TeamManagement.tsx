@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Users, Search, Trash2, Eye, Edit2 } from "lucide-react";
+import { Users, Search, Trash2, Eye, Edit2, Plus } from "lucide-react";
 import { ConfirmationModal } from "../common/ConfirmationModal";
 import { useAppDispatch, useAppSelector } from "../../hooks/useRedux";
 import { fetchTeams, deleteTeam } from "../../store/slices/teamsSlice";
 import { AdminTeamEditModal } from "./AdminTeamEditModal";
+import { AdminTeamCreateModal } from "./AdminTeamCreateModal";
 import type { Team } from "../../types";
 
 export function TeamManagement() {
@@ -17,6 +18,7 @@ export function TeamManagement() {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -87,6 +89,14 @@ export function TeamManagement() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <h2 className="section-title mb-0">Csapatok kezelése</h2>
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="h-9 px-3.5 rounded bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shrink-0"
+          >
+            <Plus size={15} />
+            Új csapat
+          </button>
           {/* Search */}
           <div className="relative flex-1 md:w-64">
             <Search
@@ -241,6 +251,15 @@ export function TeamManagement() {
                 search: debouncedSearch,
               }),
             );
+          }}
+        />
+      )}
+
+      {showCreateModal && (
+        <AdminTeamCreateModal
+          onClose={() => setShowCreateModal(false)}
+          onCreated={() => {
+            dispatch(fetchTeams({ page: 1, search: debouncedSearch }));
           }}
         />
       )}

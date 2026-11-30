@@ -400,102 +400,36 @@ usersRouter.patch(
             }
         }
 
-        // --- SPLIT UPDATE LOGIC ---
+        // Build direct update payload (no approval queue required)
+        const immediateData: any = {};
 
-        // 1. Identify Restricted vs Immediate fields
-        const isNameChanged = displayName !== undefined && displayName !== currentUser.displayName;
-        const isAvatarChanged = processedAvatarUrl !== undefined && processedAvatarUrl !== currentUser.avatarUrl;
+        if (displayName !== undefined) immediateData.displayName = displayName;
+        if (processedAvatarUrl !== undefined) immediateData.avatarUrl = processedAvatarUrl;
+        if (emailNotifications !== undefined) immediateData.emailNotifications = emailNotifications;
+        if (emailPrefTournaments !== undefined) immediateData.emailPrefTournaments = emailPrefTournaments;
+        if (emailPrefMatches !== undefined) immediateData.emailPrefMatches = emailPrefMatches;
+        if (emailPrefBookings !== undefined) immediateData.emailPrefBookings = emailPrefBookings;
+        if (emailPrefSystem !== undefined) immediateData.emailPrefSystem = emailPrefSystem;
+        if (emailPrefWeeklyDigest !== undefined) immediateData.emailPrefWeeklyDigest = emailPrefWeeklyDigest;
+        if (steamId !== undefined) immediateData.steamId = steamId;
+        if (favoriteGameId !== undefined) immediateData.favoriteGameId = favoriteGameId;
 
-        // These are restricted and require approval if not Admin/Organizer
-        const restrictedChangesProvided = isNameChanged || isAvatarChanged;
-        const isRestrictedContext = ![UserRole.ADMIN, UserRole.ORGANIZER, UserRole.MODERATOR].includes(currentUser.role as UserRole);
-
-        let immediateData: any = {};
-        let pendingData: any = {};
-
-        if (isRestrictedContext && restrictedChangesProvided) {
-            // Split the data
-            if (isNameChanged) pendingData.displayName = displayName;
-            if (isAvatarChanged) pendingData.avatarUrl = processedAvatarUrl;
-
-            // Immediate fields (email preferences are always immediate)
-            if (emailNotifications !== undefined) immediateData.emailNotifications = emailNotifications;
-            if (emailPrefTournaments !== undefined) immediateData.emailPrefTournaments = emailPrefTournaments;
-            if (emailPrefMatches !== undefined) immediateData.emailPrefMatches = emailPrefMatches;
-            if (emailPrefBookings !== undefined) immediateData.emailPrefBookings = emailPrefBookings;
-            if (emailPrefSystem !== undefined) immediateData.emailPrefSystem = emailPrefSystem;
-            if (emailPrefWeeklyDigest !== undefined) immediateData.emailPrefWeeklyDigest = emailPrefWeeklyDigest;
-            if (steamId !== undefined) immediateData.steamId = steamId;
-            if (favoriteGameId !== undefined) immediateData.favoriteGameId = favoriteGameId;
-        } else {
-            // If Admin or no restricted changes, everything is immediate
-            if (displayName !== undefined) immediateData.displayName = displayName;
-            if (processedAvatarUrl !== undefined) immediateData.avatarUrl = processedAvatarUrl;
-            if (emailNotifications !== undefined) immediateData.emailNotifications = emailNotifications;
-            if (emailPrefTournaments !== undefined) immediateData.emailPrefTournaments = emailPrefTournaments;
-            if (emailPrefMatches !== undefined) immediateData.emailPrefMatches = emailPrefMatches;
-            if (emailPrefBookings !== undefined) immediateData.emailPrefBookings = emailPrefBookings;
-            if (emailPrefSystem !== undefined) immediateData.emailPrefSystem = emailPrefSystem;
-            if (emailPrefWeeklyDigest !== undefined) immediateData.emailPrefWeeklyDigest = emailPrefWeeklyDigest;
-            if (steamId !== undefined) immediateData.steamId = steamId;
-            if (favoriteGameId !== undefined) immediateData.favoriteGameId = favoriteGameId;
-
-            // ELO Update (Admin only)
-            if (elo !== undefined) {
-                if (currentUser.role !== UserRole.ADMIN) {
-                    throw new ApiError('Csak adminisztrátor módosíthatja az ELO pontszámot', 403, 'FORBIDDEN');
-                }
-                immediateData.elo = elo;
+        // ELO Update (Admin only)
+        if (elo !== undefined) {
+            if (currentUser.role !== UserRole.ADMIN) {
+                throw new ApiError('Csak adminisztrátor módosíthatja az ELO pontszámot', 403, 'FORBIDDEN');
             }
-
-            // Discord ID Update (Admin only)
-            if (discordId !== undefined) {
-                if (currentUser.role !== UserRole.ADMIN) {
-                    throw new ApiError('Csak adminisztrátor módosíthatja a Discord ID-t', 403, 'FORBIDDEN');
-                }
-                immediateData.discordId = discordId;
-            }
+            immediateData.elo = elo;
         }
 
-        // 2. Handle Pending Request (Atomic creation)
-        if (Object.keys(pendingData).length > 0) {
-            // Check for existing pending request
-            const existingRequest = await prisma.changeRequest.findFirst({
-                where: {
-                    entityId: targetUserId,
-                    type: 'USER_PROFILE',
-                    status: 'PENDING'
-                }
-            });
-
-            if (existingRequest) {
-                // If a request exists, we might want to UPDATE it or error.
-                // For simplicity, erroring to avoid complex merging logic.
-                // Or we can just let them know one is already pending.
-                throw new ApiError('Már van függőben lévő kérelmed (Név/Avatár). Várd meg az elbírálást!', 400, 'DUPLICATE_REQUEST');
+        // Discord ID Update (Admin only)
+        if (discordId !== undefined) {
+            if (currentUser.role !== UserRole.ADMIN) {
+                throw new ApiError('Csak adminisztrátor módosíthatja a Discord ID-t', 403, 'FORBIDDEN');
             }
-
-            await prisma.changeRequest.create({
-                data: {
-                    type: 'USER_PROFILE',
-                    entityId: targetUserId,
-                    requesterId: currentUser.id,
-                    data: pendingData
-                }
-            });
-
-            // Notify User
-            await notificationService.createNotification({
-                userId: currentUser.id,
-                type: 'SYSTEM',
-                title: 'Módosítási kérelem elküldve',
-                message: 'A neved/avatárod módosítása adminisztrátori jóváhagyásra vár.',
-                link: '/settings'
-            });
+            immediateData.discordId = discordId;
         }
 
-
-        // 3. Handle Immediate Update
         let updatedUser = currentUser;
 
         if (Object.keys(immediateData).length > 0) {
@@ -531,30 +465,7 @@ usersRouter.patch(
             await webSyncService.onUserUpdate(updatedUser.id);
         }
 
-
-
-        // 4. Response
-        // If we created a pending request BUT also updated some fields, we should return 200 with the updated user,
-        // but maybe include a message or flag. 
-        // If ONLY pending request was created, 202 is appropriate.
-
-        if (Object.keys(pendingData).length > 0 && Object.keys(immediateData).length === 0) {
-            res.status(202).json({
-                success: true,
-                message: 'A változtatások jóváhagyásra várnak.',
-                data: currentUser
-            });
-        } else if (Object.keys(pendingData).length > 0) {
-            // Mixed status: Some updated, some pending.
-            res.json({
-                success: true,
-                data: updatedUser,
-                message: 'A beállítások mentve. A név/avatár módosítás jóváhagyásra vár.'
-            });
-        } else {
-            // Normal update
-            res.json({ success: true, data: updatedUser });
-        }
+        res.json({ success: true, data: updatedUser });
     })
 );
 

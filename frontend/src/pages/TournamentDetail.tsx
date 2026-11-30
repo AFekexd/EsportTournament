@@ -46,7 +46,11 @@ import {
 } from "../store/slices/tournamentsSlice";
 import { fetchMyTeams, fetchTeams } from "../store/slices/teamsSlice";
 import { searchUsers } from "../store/slices/usersSlice";
-import { TournamentStatusModal, TournamentEditModal } from "../components/admin";
+import {
+  TournamentStatusModal,
+  TournamentEditModal,
+  AdminTeamCreateModal,
+} from "../components/admin";
 import {
   TournamentBracket,
   MatchEditModal,
@@ -222,6 +226,7 @@ export function TournamentDetailPage() {
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showManualBracketModal, setShowManualBracketModal] = useState(false);
+  const [showAdminTeamCreateModal, setShowAdminTeamCreateModal] = useState(false);
   const [isStreamExpanded, setIsStreamExpanded] = useState(true);
   const [showMatchModal, setShowMatchModal] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
@@ -324,13 +329,22 @@ export function TournamentDetailPage() {
 
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
 
-  // Reset selection when modal closes
+  // Reset selection when modal closes, and preload teams for admins when it opens
   useEffect(() => {
     if (!showRegisterModal) {
       setSelectedTeamId("");
       setSelectedMemberIds([]);
+      setTeamSearchQuery("");
+      setUserSearchQuery("");
+      setTargetUserId(null);
+      setSearchedUsers([]);
+    } else if (
+      (user?.role === "ADMIN" || user?.role === "ORGANIZER") &&
+      (currentTournament?.teamSize || currentTournament?.game?.teamSize || 1) > 1
+    ) {
+      dispatch(fetchTeams({ page: 1, limit: 50 }));
     }
-  }, [showRegisterModal]);
+  }, [showRegisterModal, user?.role, currentTournament?.teamSize, currentTournament?.game?.teamSize, dispatch]);
 
 
   const selectedTeam =
@@ -845,13 +859,30 @@ export function TournamentDetailPage() {
                 {/* CTA Buttons */}
                 {isRegistrationOpen &&
                   isAuthenticated &&
-                  !isAlreadyRegistered && (
+                  !isAlreadyRegistered &&
+                  user?.role !== "ADMIN" &&
+                  user?.role !== "ORGANIZER" && (
                     <Button
                       onClick={() => setShowRegisterModal(true)}
-                      className="bg-primary hover:bg-primary-hover text-foreground font-mono text-xs font-bold uppercase tracking-wider px-6 py-2 rounded border border-primary transition-all w-full sm:w-auto"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-mono text-xs font-bold uppercase tracking-wider px-6 py-2 rounded border border-primary transition-all w-full sm:w-auto"
                     >
                       <UserPlus size={16} className="mr-2" />
                       Nevezés a Tornára
+                    </Button>
+                  )}
+
+                {isAuthenticated &&
+                  (user?.role === "ADMIN" || user?.role === "ORGANIZER") &&
+                  currentTournament.status !== "COMPLETED" &&
+                  currentTournament.status !== "CANCELLED" && (
+                    <Button
+                      onClick={() => setShowRegisterModal(true)}
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-mono text-xs font-bold uppercase tracking-wider px-6 py-2 rounded border border-primary transition-all w-full sm:w-auto"
+                    >
+                      <UserPlus size={16} className="mr-2" />
+                      {requiredTeamSize === 1
+                        ? "Játékos felvétele"
+                        : "Csapat felvétele"}
                     </Button>
                   )}
 
@@ -1127,19 +1158,35 @@ export function TournamentDetailPage() {
             )}
             {/* Participants Section */}
             <div className="tactical-card rounded-lg border border-border overflow-hidden">
-              <div className="p-6 border-b border-border flex justify-between items-center bg-card/90">
+              <div className="p-6 border-b border-border flex flex-wrap justify-between items-center gap-3 bg-card/90">
                 <h2 className="text-lg font-display font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
                   <Users size={18} className="text-primary" />
                   {requiredTeamSize === 1
                     ? "Regisztrált játékosok"
                     : "Regisztrált csapatok"}
                 </h2>
-                <span className="bg-secondary/80 border border-border text-muted-foreground font-mono text-xs px-2.5 py-1 rounded">
-                  {currentTournament.participantsCount ??
-                    currentTournament.entries?.length ??
-                    0}{" "}
-                  {requiredTeamSize === 1 ? "játékos" : "csapat"}
-                </span>
+                <div className="flex items-center gap-3">
+                  {(user?.role === "ADMIN" || user?.role === "ORGANIZER") &&
+                    currentTournament.status !== "COMPLETED" &&
+                    currentTournament.status !== "CANCELLED" && (
+                      <Button
+                        size="sm"
+                        onClick={() => setShowRegisterModal(true)}
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold h-8 px-3"
+                      >
+                        <UserPlus size={14} className="mr-1.5" />
+                        {requiredTeamSize === 1
+                          ? "Játékos hozzáadása"
+                          : "Csapat hozzáadása"}
+                      </Button>
+                    )}
+                  <span className="bg-secondary/80 border border-border text-muted-foreground font-mono text-xs px-2.5 py-1 rounded">
+                    {currentTournament.participantsCount ??
+                      currentTournament.entries?.length ??
+                      0}{" "}
+                    {requiredTeamSize === 1 ? "játékos" : "csapat"}
+                  </span>
+                </div>
               </div>
 
               <div className="overflow-x-auto">
@@ -1592,11 +1639,23 @@ export function TournamentDetailPage() {
               <div className="p-6 overflow-y-auto max-h-[70vh]">
                 {(user?.role === "ADMIN" || user?.role === "ORGANIZER") && (
                   <div className="mb-6 bg-primary/20 border border-primary/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Shield size={16} className="text-primary" />
-                      <span className="text-sm font-bold text-primary">
-                        Adminisztrátori mód
-                      </span>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <Shield size={16} className="text-primary" />
+                        <span className="text-sm font-bold text-primary">
+                          Adminisztrátori mód
+                        </span>
+                      </div>
+                      {requiredTeamSize > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminTeamCreateModal(true)}
+                          className="px-2.5 py-1 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold flex items-center gap-1 transition-colors"
+                        >
+                          <UserPlus size={13} />
+                          Új csapat létrehozása
+                        </button>
+                      )}
                     </div>
                     <div className="space-y-3">
                       {requiredTeamSize === 1 ? (
@@ -1678,41 +1737,74 @@ export function TournamentDetailPage() {
                           <input
                             type="text"
                             placeholder="Csapat keresése név alapján..."
-                            className="w-full bg-secondary border border-border rounded px-3 py-2 text-white/90 text-sm focus:outline-none focus:border-blue-500/50"
+                            className="w-full bg-secondary border border-border rounded px-3 py-2 text-foreground text-sm focus:outline-none focus:border-primary"
                             value={teamSearchQuery}
                             onChange={(e) => {
-                              setTeamSearchQuery(e.target.value);
-                              if (e.target.value.length >= 2) {
-                                dispatch(
-                                  fetchTeams({ search: e.target.value }),
-                                );
-                              }
+                              const val = e.target.value;
+                              setTeamSearchQuery(val);
+                              dispatch(
+                                fetchTeams({
+                                  page: 1,
+                                  limit: 50,
+                                  search: val.trim() || undefined,
+                                }),
+                              );
                             }}
                           />
                           {searchedTeams.length > 0 &&
-                            teamSearchQuery.length >= 2 && (
+                            teamSearchQuery.trim().length >= 1 && (
                               <div className="max-h-40 overflow-y-auto bg-secondary rounded border border-border">
-                                {searchedTeams.map((team) => (
-                                  <div
-                                    key={team.id}
-                                    onClick={() => {
-                                      setSelectedTeamId(team.id);
-                                      setSelectedMemberIds([]);
-                                      setTeamSearchQuery(""); // Hide results but keep selection
-                                    }}
-                                    className={`p-2 hover:bg-secondary cursor-pointer flex items-center justify-between text-sm ${selectedTeamId === team.id
-                                      ? "bg-primary/30 text-blue-200"
-                                      : "text-gray-300"
+                                {searchedTeams.map((team) => {
+                                  const alreadyIn = currentTournament.entries?.some(
+                                    (e) => e.teamId === team.id,
+                                  );
+                                  return (
+                                    <div
+                                      key={team.id}
+                                      onClick={() => {
+                                        if (alreadyIn) return;
+                                        setSelectedTeamId(team.id);
+                                        setSelectedMemberIds([]);
+                                        setTeamSearchQuery("");
+                                      }}
+                                      className={`p-2 flex items-center justify-between text-sm ${
+                                        alreadyIn
+                                          ? "opacity-45 cursor-not-allowed text-muted-foreground"
+                                          : selectedTeamId === team.id
+                                            ? "bg-primary/25 text-foreground cursor-pointer"
+                                            : "text-foreground/90 hover:bg-card cursor-pointer"
                                       }`}
-                                  >
-                                    <span>{team.name}</span>
-                                    <span className="text-xs text-muted-foreground">
-                                      {team.members?.length} tag
-                                    </span>
-                                  </div>
-                                ))}
+                                    >
+                                      <span>
+                                        {team.name}
+                                        {alreadyIn ? " (már nevezve)" : ""}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground">
+                                        {team.members?.length ?? 0} tag
+                                      </span>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
+                          {selectedTeam && (
+                            <div className="text-xs text-primary mt-1 flex items-center gap-2">
+                              Kiválasztott csapat:{" "}
+                              <span className="font-bold text-foreground">
+                                {selectedTeam.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTeamId("");
+                                  setSelectedMemberIds([]);
+                                }}
+                                className="hover:text-foreground"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          )}
                         </>
                       )}
                     </div>
@@ -1775,24 +1867,43 @@ export function TournamentDetailPage() {
                     </p>
                     {/* ... existing team select ... */}
                     <select
-                      className="w-full bg-[#121A22] border border-border rounded-xl px-4 py-3.5 text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-inner transition-all appearance-none cursor-pointer hover:border-border"
+                      className="w-full bg-card border border-border rounded-xl px-4 py-3.5 text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary shadow-inner transition-all appearance-none cursor-pointer hover:border-border"
                       value={selectedTeamId}
                       onChange={(e) => { setSelectedTeamId(e.target.value); setSelectedMemberIds([]); }}
                     >
-                      <option value="" className="bg-[#121A22]">
+                      <option value="" className="bg-card">
                         Válassz csapatot...
                       </option>
-                      {myTeams
-                        .filter((team) => team.ownerId === user?.id)
-                        .map((team) => (
+                      {(() => {
+                        const isAdminOrOrg =
+                          user?.role === "ADMIN" || user?.role === "ORGANIZER";
+                        const registeredTeamIds = new Set(
+                          (currentTournament.entries || [])
+                            .map((e) => e.teamId)
+                            .filter(Boolean),
+                        );
+                        const teamPool = isAdminOrOrg
+                          ? Array.from(
+                              new Map(
+                                [...searchedTeams, ...myTeams].map((t) => [t.id, t]),
+                              ).values(),
+                            ).filter((t) => !registeredTeamIds.has(t.id))
+                          : myTeams.filter(
+                              (team) =>
+                                team.ownerId === user?.id &&
+                                !registeredTeamIds.has(team.id),
+                            );
+
+                        return teamPool.map((team) => (
                           <option
                             key={team.id}
                             value={team.id}
-                            className="bg-[#121A22]"
+                            className="bg-card"
                           >
-                            {team.name}
+                            {team.name} ({team.members?.length ?? 0} tag)
                           </option>
-                        ))}
+                        ));
+                      })()}
                     </select>
 
                     {selectedTeam && (
@@ -1931,8 +2042,8 @@ export function TournamentDetailPage() {
                       (requiredTeamSize === 1 &&
                         targetUserId &&
                         !userSearchQuery)
-                      ? "bg-gray-800 text-muted-foreground cursor-not-allowed shadow-none"
-                      : "bg-gradient-to-r from-primary to-purple-600 hover:shadow-[0_0_20px_rgba(124,58,237,0.4)] hover:-translate-y-0.5"
+                      ? "bg-secondary text-muted-foreground cursor-not-allowed shadow-none"
+                      : "bg-primary hover:bg-primary/90 text-primary-foreground hover:-translate-y-0.5"
                     }
                 `}
                   onClick={handleRegister}
@@ -2001,6 +2112,23 @@ export function TournamentDetailPage() {
             onClose={() => setShowManualBracketModal(false)}
             onSave={handleCreateManualBracket}
             isLoading={updateLoading}
+          />
+        )}
+
+        {/* Admin Quick Team Create Modal */}
+        {showAdminTeamCreateModal && (
+          <AdminTeamCreateModal
+            requiredTeamSize={requiredTeamSize}
+            onClose={() => setShowAdminTeamCreateModal(false)}
+            onCreated={(createdTeam) => {
+              setSelectedTeamId(createdTeam.id);
+              const memberIds = (createdTeam.members || [])
+                .map((m) => m.userId || m.user?.id)
+                .filter((id): id is string => Boolean(id))
+                .slice(0, requiredTeamSize);
+              setSelectedMemberIds(memberIds);
+              setTeamSearchQuery("");
+            }}
           />
         )}
         <ConfirmationModal

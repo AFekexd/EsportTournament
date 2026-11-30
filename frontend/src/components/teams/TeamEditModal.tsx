@@ -36,7 +36,7 @@ export function TeamEditModal({ team, onClose }: TeamEditModalProps) {
     }
 
     try {
-      const result = await dispatch(
+      await dispatch(
         updateTeam({
           id: team.id,
           data: {
@@ -48,13 +48,7 @@ export function TeamEditModal({ team, onClose }: TeamEditModalProps) {
         })
       ).unwrap();
 
-      if ((result as any)._status === 202) {
-        toast.info(
-          (result as any)._message || "A változtatások jóváhagyásra várnak."
-        );
-      } else {
-        toast.success("Csapat sikeresen frissítve");
-      }
+      toast.success("Csapat sikeresen frissítve");
 
       onClose();
     } catch (err: any) {

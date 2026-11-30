@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Save,
   Lock,
@@ -9,7 +9,6 @@ import {
   AtSign,
   RefreshCw,
   Gamepad2,
-  Clock,
   CheckCircle2,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
@@ -33,28 +32,6 @@ export function SettingsPage() {
   const [steamId, setSteamId] = useState(user?.steamId || "");
   const [syncLoading, setSyncLoading] = useState(false);
   const [isDiscordModalOpen, setIsDiscordModalOpen] = useState(false);
-
-  // Pending Request State
-  const [pendingRequest, setPendingRequest] = useState<any>(null);
-
-  useEffect(() => {
-    const checkPendingRequests = async () => {
-      try {
-        const res = await apiFetch(`${API_URL}/change-requests/my-requests`);
-        const data = await res.json();
-        if (data.success && Array.isArray(data.data)) {
-          // Find latest PENDING user profile request
-          const pending = data.data.find(
-            (r: any) => r.status === "PENDING" && r.type === "USER_PROFILE",
-          );
-          setPendingRequest(pending);
-        }
-      } catch (error) {
-        console.error("Failed to check pending requests", error);
-      }
-    };
-    checkPendingRequests();
-  }, []);
 
   const handleSteamSync = async () => {
     if (!steamId) return;
@@ -134,11 +111,6 @@ export function SettingsPage() {
         throw new Error(data.message || "Failed to update profile");
       }
 
-      if (response.status === 202) {
-        toast.info(data.message || "A változtatások jóváhagyásra várnak.");
-        return;
-      }
-
       setSaveSuccess(true);
       dispatch(updateUser(data.data));
 
@@ -173,27 +145,9 @@ export function SettingsPage() {
         </p>
       </div>
 
-      {pendingRequest && (
-        <div className="tactical-card p-4 border-yellow-500/30 bg-yellow-500/5 flex items-center gap-4">
-          <div className="p-2 bg-yellow-500/20 rounded text-yellow-500">
-            <Clock size={22} />
-          </div>
-          <div className="flex-1">
-            <h3 className="font-display text-base font-bold uppercase tracking-wider text-foreground">
-              Módosítás jóváhagyásra vár
-            </h3>
-            <p className="text-muted-foreground text-xs mt-0.5">
-              A profilodon végzett legutóbbi módosításaidat egy adminisztrátornak jóvá kell hagynia. Amíg a kérelem függőben van, nem indíthatsz újabb módosítást.
-            </p>
-          </div>
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Profile Card */}
-        <div
-          className={`tactical-card p-6 sm:p-8 ${pendingRequest ? "opacity-75 pointer-events-none grayscale-[0.3]" : ""}`}
-        >
+        <div className="tactical-card p-6 sm:p-8">
           <div className="flex items-center gap-3.5 mb-6 pb-4 border-b border-border">
             <div className="p-2.5 bg-secondary rounded border border-border text-primary">
               <User size={20} />
@@ -236,9 +190,9 @@ export function SettingsPage() {
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  disabled={!isAdmin || !!pendingRequest}
+                  disabled={!isAdmin}
                   maxLength={50}
-                  className={`w-full h-10 px-4 bg-secondary/40 border border-border rounded text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 text-sm ${!isAdmin || !!pendingRequest
+                  className={`w-full h-10 px-4 bg-secondary/40 border border-border rounded text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 text-sm ${!isAdmin
                       ? "opacity-50 cursor-not-allowed pr-10"
                       : ""
                     }`}
@@ -288,13 +242,12 @@ export function SettingsPage() {
                   type="text"
                   value={steamId}
                   onChange={(e) => setSteamId(e.target.value)}
-                  disabled={!!pendingRequest}
                   className="flex-1 h-10 px-4 bg-secondary/40 border border-border rounded text-foreground font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 text-sm disabled:opacity-50"
                   placeholder="76561198..."
                 />
                 <button
                   onClick={handleSteamSync}
-                  disabled={!steamId || syncLoading || !!pendingRequest}
+                  disabled={!steamId || syncLoading}
                   className="h-10 px-3.5 bg-secondary border border-border rounded hover:border-primary/50 hover:text-foreground transition-all text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
                   title="Játékok szinkronizálása"
                 >
@@ -434,11 +387,11 @@ export function SettingsPage() {
         <div className="pointer-events-auto">
           <button
             onClick={handleSave}
-            disabled={saveLoading || !!pendingRequest}
+            disabled={saveLoading}
             className={`flex items-center gap-2.5 px-6 py-3 rounded font-display font-bold uppercase tracking-wider text-base transition-all shadow-lg ${saveSuccess
                 ? "bg-emerald-600 hover:bg-emerald-500 shadow-emerald-500/20 text-foreground"
-                : "bg-primary hover:bg-primary-hover shadow-primary/25 text-foreground"
-              } ${saveLoading || !!pendingRequest ? "opacity-60 cursor-not-allowed" : ""}`}
+                : "bg-primary hover:bg-primary/90 shadow-primary/25 text-primary-foreground"
+              } ${saveLoading ? "opacity-60 cursor-not-allowed" : ""}`}
           >
             {saveLoading ? (
               <>
@@ -449,11 +402,6 @@ export function SettingsPage() {
               <>
                 <Shield size={18} />
                 Sikeresen Mentve!
-              </>
-            ) : pendingRequest ? (
-              <>
-                <Clock size={18} />
-                Jóváhagyásra Vár...
               </>
             ) : (
               <>

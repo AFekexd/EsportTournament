@@ -9,14 +9,12 @@ import {
   Copy,
   Check,
   Link as LinkIcon,
-  UserPlus,
   Edit,
   Trash2,
   RefreshCw,
   Info,
   Shield,
   Calendar,
-  Clock,
 } from "lucide-react";
 import { ConfirmationModal } from "../components/common/ConfirmationModal";
 import { useAppDispatch, useAppSelector } from "../hooks/useRedux";
@@ -24,14 +22,14 @@ import { useAuth } from "../hooks/useAuth";
 import {
   fetchTeam,
   deleteTeam,
+  addTeamMember,
   removeMember,
   regenerateJoinCode,
   clearCurrentTeam,
 } from "../store/slices/teamsSlice";
+import { searchUsers } from "../store/slices/usersSlice";
 import { TeamEditModal } from "../components/teams/TeamEditModal";
 import { MemberCard } from "../components/teams/MemberCard";
-import { API_URL } from "../config";
-import { apiFetch } from "../lib/api-client";
 
 type TabType = "overview" | "members" | "tournaments" | "settings";
 
@@ -47,6 +45,9 @@ export function TeamDetailPage() {
   const [copiedLink, setCopiedLink] = useState(false);
 
   const [showEditModal, setShowEditModal] = useState(false);
+  const [memberSearchQuery, setMemberSearchQuery] = useState("");
+  const [memberSearchResults, setMemberSearchResults] = useState<any[]>([]);
+  const [addingMember, setAddingMember] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -67,6 +68,24 @@ export function TeamDetailPage() {
     setConfirmModal((prev) => ({ ...prev, isOpen: false }));
 
   const isOwner = currentTeam?.ownerId === user?.id;
+  const isAdminOrOrg = user?.role === "ADMIN" || user?.role === "ORGANIZER";
+
+  const handleAdminAddMember = async (targetUserId: string) => {
+    if (!currentTeam?.id) return;
+    setAddingMember(true);
+    try {
+      await dispatch(
+        addTeamMember({ teamId: currentTeam.id, userId: targetUserId }),
+      ).unwrap();
+      toast.success("Tag sikeresen hozzáadva a csapathoz!");
+      setMemberSearchQuery("");
+      setMemberSearchResults([]);
+    } catch (err: any) {
+      toast.error(err?.message || "Nem sikerült hozzáadni a tagot");
+    } finally {
+      setAddingMember(false);
+    }
+  };
 
   useEffect(() => {
     if (id) {
@@ -77,33 +96,6 @@ export function TeamDetailPage() {
       dispatch(clearCurrentTeam());
     };
   }, [id, dispatch]);
-
-  // Check for pending requests
-  const [pendingRequest, setPendingRequest] = useState<any>(null);
-
-  useEffect(() => {
-    if (!id || !user) return;
-
-    const checkPendingRequests = async () => {
-      try {
-        const res = await apiFetch(`${API_URL}/change-requests/my-requests`);
-        const data = await res.json();
-        if (data.success && Array.isArray(data.data)) {
-          // Find latest PENDING team profile request for this team
-          const pending = data.data.find(
-            (r: any) =>
-              r.status === "PENDING" &&
-              r.type === "TEAM_PROFILE" &&
-              r.entityId === id,
-          );
-          setPendingRequest(pending);
-        }
-      } catch (error) {
-        console.error("Failed to check pending request", error);
-      }
-    };
-    checkPendingRequests();
-  }, [id, user]);
 
   const handleCopyJoinCode = () => {
     if (currentTeam?.joinCode) {
@@ -222,7 +214,7 @@ export function TeamDetailPage() {
                 <img
                   src={currentTeam.coverUrl}
                   alt="Cover"
-                  className={`absolute inset-0 w-full h-full object-cover ${pendingRequest ? "grayscale-[0.5]" : ""}`}
+                  className="absolute inset-0 w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-card via-background to-transparent"></div>
               </>
@@ -236,22 +228,13 @@ export function TeamDetailPage() {
 
             <div className="absolute top-6 right-6 flex gap-3 z-20">
               {isOwner && (
-                <>
-                  {pendingRequest ? (
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-yellow-500/10 backdrop-blur-md border border-yellow-500/40 rounded font-mono text-xs font-bold text-yellow-400">
-                      <Clock size={14} />
-                      <span>MÓDOSÍTÁS FÜGGŐBEN</span>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setShowEditModal(true)}
-                      className="p-2 bg-[#121824]/90 hover:bg-[#121824] text-foreground backdrop-blur-md border border-border/80 rounded transition-all"
-                      title="Szerkesztés"
-                    >
-                      <Edit size={16} />
-                    </button>
-                  )}
-                </>
+                <button
+                  onClick={() => setShowEditModal(true)}
+                  className="p-2 bg-card/90 hover:bg-card text-foreground backdrop-blur-md border border-border/80 rounded transition-all"
+                  title="Szerkesztés"
+                >
+                  <Edit size={16} />
+                </button>
               )}
             </div>
           </div>
@@ -443,13 +426,61 @@ export function TeamDetailPage() {
 
           {activeTab === "members" && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <h2 className="text-xl font-bold text-foreground">Csapattagok</h2>
-                {isOwner && (
-                  <button className="btn btn-primary btn-sm gap-2">
-                    <UserPlus size={16} />
-                    Tag meghívása
-                  </button>
+                {isAdminOrOrg && (
+                  <div className="relative w-full sm:w-80">
+                    <input
+                      type="text"
+                      value={memberSearchQuery}
+                      onChange={async (e) => {
+                        const val = e.target.value;
+                        setMemberSearchQuery(val);
+                        if (val.trim().length >= 2) {
+                          try {
+                            const res = await dispatch(searchUsers(val.trim())).unwrap();
+                            setMemberSearchResults(res);
+                          } catch (err) {
+                            console.error(err);
+                          }
+                        } else {
+                          setMemberSearchResults([]);
+                        }
+                      }}
+                      placeholder="Tag hozzáadása név alapján (Admin)..."
+                      disabled={addingMember}
+                      className="w-full h-9 px-3.5 bg-secondary border border-border rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+                    />
+                    {memberSearchResults.length > 0 && memberSearchQuery.trim().length >= 2 && (
+                      <div className="absolute right-0 left-0 top-full mt-1 z-30 max-h-48 overflow-y-auto bg-card border border-border rounded-lg shadow-xl divide-y divide-border/50">
+                        {memberSearchResults.map((u: any) => {
+                          const alreadyMember = currentTeam.members?.some(
+                            (m) => m.userId === u.id,
+                          );
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              disabled={alreadyMember || addingMember}
+                              onClick={() => handleAdminAddMember(u.id)}
+                              className={`w-full px-3 py-2 text-left text-sm flex items-center justify-between transition-colors ${
+                                alreadyMember
+                                  ? "opacity-45 cursor-not-allowed text-muted-foreground"
+                                  : "hover:bg-secondary text-foreground"
+                              }`}
+                            >
+                              <span className="truncate font-medium">
+                                {u.displayName || u.username}
+                              </span>
+                              <span className="text-xs text-muted-foreground shrink-0 ml-2">
+                                {alreadyMember ? "Már tag" : "+ Hozzáadás"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -459,7 +490,7 @@ export function TeamDetailPage() {
                     <MemberCard
                       key={member.userId}
                       member={member}
-                      isOwner={isOwner}
+                      isOwner={isOwner || isAdminOrOrg}
                       currentUserId={user?.id}
                       onRemove={() => handleRemoveMember(member.userId)}
                     />
