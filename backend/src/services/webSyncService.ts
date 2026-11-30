@@ -255,42 +255,37 @@ class WebSyncService {
             if (match.homeTeam) participants.push(...match.homeTeam.members.map(m => m.user));
             if (match.awayTeam) participants.push(...match.awayTeam.members.map(m => m.user));
 
-            // Check achievements for each participant
-            for (const p of participants) {
-                // Check match achievements
-                await achievementService.checkMatchAchievements(p.id);
-                
-                // Check Elo achievements
-                await achievementService.checkEloAchievements(p.id, p.elo);
-            }
-
-            // Send result DM to participants
-            const winnerName = match.homeScore! > match.awayScore!
-                ? (match.homeTeam?.name || match.homeUser?.id)
-                : (match.awayTeam?.name || match.awayUser?.id);
-
-            for (const p of participants) {
-                if (!p.discordId) continue;
-
-                const won = match.winnerUserId === p.id;
-                await discordService.sendDM(p.discordId, {
-                    title: won ? '🏆 Meccs Nyerve!' : '📊 Meccs Véget Ért',
-                    description: `**${match.tournament.name}**`,
-                    color: won ? 0x22c55e : 0x6b7280,
-                    fields: [
-                        { name: 'Eredmény', value: `${match.homeScore} - ${match.awayScore}`, inline: true }
-                    ]
-                });
-            }
+            // Run achievement checks and participant DMs in parallel
+            await Promise.allSettled([
+                ...participants.flatMap((p) => [
+                    achievementService.checkMatchAchievements(p.id),
+                    achievementService.checkEloAchievements(p.id, p.elo),
+                ]),
+                ...participants
+                    .filter((p) => Boolean(p.discordId))
+                    .map((p) => {
+                        const won = match.winnerUserId === p.id;
+                        return discordService.sendDM(p.discordId!, {
+                            title: won ? '🏆 Meccs Nyerve!' : '📊 Meccs Véget Ért',
+                            description: `**${match.tournament.name}**`,
+                            color: won ? 0x22c55e : 0x6b7280,
+                            fields: [
+                                { name: 'Eredmény', value: `${match.homeScore} - ${match.awayScore}`, inline: true }
+                            ]
+                        });
+                    }),
+            ]);
 
             // Calculate prediction points
             const predictions = await prisma.matchPrediction.findMany({
                 where: { matchId }
             });
 
-            for (const pred of predictions) {
-                await achievementService.checkPredictionAchievements(pred.predictorId);
-            }
+            await Promise.allSettled(
+                predictions.map((pred) =>
+                    achievementService.checkPredictionAchievements(pred.predictorId)
+                )
+            );
 
             console.log(`[WebSync] Match result processed: ${matchId}`);
         } catch (error) {

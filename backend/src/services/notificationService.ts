@@ -202,18 +202,6 @@ class NotificationService {
             )
         );
 
-        // Send to Discord if enabled and channel exists
-        if (tournament.notifyDiscord && tournament.discordChannelId && tournament.discordChannelId !== 'matches') {
-            await discordService.sendMatchResult({
-                tournament: tournament.name,
-                homeTeam: homeTeamName,
-                awayTeam: awayTeamName,
-                homeScore: match.homeScore || 0,
-                awayScore: match.awayScore || 0,
-                winner: (match.winner || match.winnerUser) ? (match.winner?.name || match.winnerUser?.username) : 'Döntetlen'
-            }, tournament.discordChannelId);
-        }
-
         console.log(`📧 Sent ${userIds.length} match result notifications`);
     }
 

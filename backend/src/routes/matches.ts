@@ -197,113 +197,7 @@ matchesRouter.patch(
             },
         });
 
-        // Log match result update
-        const p1 = match.homeUser?.username || match.homeTeam?.name || 'Home';
-        const p2 = match.awayUser?.username || match.awayTeam?.name || 'Away';
-        await logSystemActivity(
-            'MATCH_RESULT_UPDATE',
-            `Match ${p1} vs ${p2} result updated to ${homeScore}-${awayScore} by ${user.username}`,
-            {
-                userId: user.id,
-                metadata: {
-                    matchId: match.id,
-                    homeTeam: p1,
-                    awayTeam: p2,
-                    homeScore,
-                    awayScore,
-                    winner: actualWinnerId || actualWinnerUserId || 'Draw/None',
-                    previous: {
-                        homeScore: match.homeScore,
-                        awayScore: match.awayScore,
-                        winnerId: match.winnerId,
-                        winnerUserId: match.winnerUserId
-                    }
-                }
-            } // logged by organizer/admin (user.id)
-        );
-
-
-        // Web-Discord Sync: Match Result
-        const { webSyncService } = await import('../services/webSyncService.js');
-        await webSyncService.onMatchResult(match.id);
-
-        // Notify Discord Service
-        const { discordService } = await import('../services/discordService.js');
-
-        // Handle Proof Upload
-        if (req.file) {
-            const proofChannelId = match.tournament.discordChannelId || process.env.DISCORD_PROOF_CHANNEL_ID || '123456789'; // TODO: Get specific proof channel logic
-            // User requested "az adott proof channelbe". If we don't have one, we might fallback to match channel or specific env.
-            // I'll check if there is an env var for PROOF_CHANNEL, otherwise fallback to matches channel.
-
-            const p1Val = match.homeUser?.displayName || match.homeTeam?.name || 'Home';
-            const p2Val = match.awayUser?.displayName || match.awayTeam?.name || 'Away';
-
-            // Try to get Discord IDs
-            let homeDiscordId: string | null = null;
-            let awayDiscordId: string | null = null;
-
-            if (isSoloTournament) {
-                homeDiscordId = match.homeUser?.discordId || null;
-                awayDiscordId = match.awayUser?.discordId || null;
-            } else {
-                // For teams, we could potentially fetch the captain's discord ID, 
-                // but for now we'll check if the team has a linked owner/captain with discordId
-                // Assuming team structure has members, we'd need to fetch them.
-                // The current query in `matches.ts` fetches homeTeam/awayTeam but not deep members.
-                // However, we can use the homeUser/awayUser relations if they are set (often they are for teams too?)
-                // Actually in 1v1 homeUser is set. In Team match homeTeamId is set.
-                // Let's stick to what we have. If homeUser is present (solo), use it.
-                if (match.homeUser?.discordId) homeDiscordId = match.homeUser.discordId;
-                if (match.awayUser?.discordId) awayDiscordId = match.awayUser.discordId;
-            }
-
-            await discordService.sendMatchProof(
-                req.file,
-                {
-                    tournamentName: match.tournament.name,
-                    homeTeam: p1Val,
-                    homeDiscordId,
-                    awayTeam: p2Val,
-                    awayDiscordId,
-                    matchId: match.id,
-                    uploaderName: user.displayName || user.username
-                },
-                proofChannelId
-            );
-        }
-
-        // Send notifications if enabled
-        if (match.tournament.notifyUsers || match.tournament.notifyDiscord) {
-            // Import notification service
-            const { notificationService } = await import('../services/notificationService.js');
-            // discordService already imported above
-
-            // Send in-app notifications to team members
-            if (match.tournament.notifyUsers) {
-                await notificationService.notifyMatchResultToTeams(updatedMatch, match.tournament);
-            }
-
-            // Send Discord notification
-            if (match.tournament.notifyDiscord && (actualWinnerId || actualWinnerUserId)) {
-                const homeTeamName = updatedMatch.homeTeam?.name || updatedMatch.homeUser?.displayName || updatedMatch.homeUser?.username || 'Ismeretlen';
-                const awayTeamName = updatedMatch.awayTeam?.name || updatedMatch.awayUser?.displayName || updatedMatch.awayUser?.username || 'Ismeretlen';
-                const winnerName = isSoloTournament
-                    ? (actualWinnerUserId === updatedMatch.homeUserId ? homeTeamName : awayTeamName)
-                    : (actualWinnerId === updatedMatch.homeTeamId ? homeTeamName : awayTeamName);
-
-                await discordService.sendMatchResult({
-                    tournament: match.tournament.name,
-                    homeTeam: homeTeamName,
-                    awayTeam: awayTeamName,
-                    homeScore: updatedMatch.homeScore ?? 0,
-                    awayScore: updatedMatch.awayScore ?? 0,
-                    winner: winnerName,
-                }, match.tournament.discordChannelId || 'matches');
-            }
-        }
-
-        // Advance winner to next round (and handle loser for double elimination)
+        // Advance winner to next round FIRST so the HTTP response & bracket refresh are instant
         const hasWinner = isSoloTournament ? actualWinnerUserId : actualWinnerId;
 
         if (hasWinner) {
@@ -598,6 +492,99 @@ matchesRouter.patch(
         }
 
         res.json({ success: true, data: updatedMatch });
+
+        // Fire-and-forget background side effects (logs, Discord notifications, achievements, proof upload)
+        // so the UI and bracket update immediately without waiting on Discord API round-trips.
+        const uploadedProofFile = req.file;
+        void (async () => {
+            try {
+                const p1 = match.homeUser?.username || match.homeTeam?.name || 'Home';
+                const p2 = match.awayUser?.username || match.awayTeam?.name || 'Away';
+
+                const tasks: Promise<unknown>[] = [
+                    logSystemActivity(
+                        'MATCH_RESULT_UPDATE',
+                        `Match ${p1} vs ${p2} result updated to ${homeScore}-${awayScore} by ${user.username}`,
+                        {
+                            userId: user.id,
+                            metadata: {
+                                matchId: match.id,
+                                homeTeam: p1,
+                                awayTeam: p2,
+                                homeScore,
+                                awayScore,
+                                winner: actualWinnerId || actualWinnerUserId || 'Draw/None',
+                                previous: {
+                                    homeScore: match.homeScore,
+                                    awayScore: match.awayScore,
+                                    winnerId: match.winnerId,
+                                    winnerUserId: match.winnerUserId
+                                }
+                            }
+                        }
+                    ),
+                ];
+
+                const [{ webSyncService }, { discordService }] = await Promise.all([
+                    import('../services/webSyncService.js'),
+                    import('../services/discordService.js'),
+                ]);
+
+                tasks.push(webSyncService.onMatchResult(match.id));
+
+                if (uploadedProofFile) {
+                    const proofChannelId = match.tournament.discordChannelId || process.env.DISCORD_PROOF_CHANNEL_ID || '123456789';
+                    const p1Val = match.homeUser?.displayName || match.homeTeam?.name || 'Home';
+                    const p2Val = match.awayUser?.displayName || match.awayTeam?.name || 'Away';
+                    const homeDiscordId = match.homeUser?.discordId || null;
+                    const awayDiscordId = match.awayUser?.discordId || null;
+
+                    tasks.push(
+                        discordService.sendMatchProof(
+                            uploadedProofFile,
+                            {
+                                tournamentName: match.tournament.name,
+                                homeTeam: p1Val,
+                                homeDiscordId,
+                                awayTeam: p2Val,
+                                awayDiscordId,
+                                matchId: match.id,
+                                uploaderName: user.displayName || user.username
+                            },
+                            proofChannelId
+                        )
+                    );
+                }
+
+                if (match.tournament.notifyUsers) {
+                    const { notificationService } = await import('../services/notificationService.js');
+                    tasks.push(notificationService.notifyMatchResultToTeams(updatedMatch, match.tournament));
+                }
+
+                if (match.tournament.notifyDiscord && (actualWinnerId || actualWinnerUserId)) {
+                    const homeTeamName = updatedMatch.homeTeam?.name || updatedMatch.homeUser?.displayName || updatedMatch.homeUser?.username || 'Ismeretlen';
+                    const awayTeamName = updatedMatch.awayTeam?.name || updatedMatch.awayUser?.displayName || updatedMatch.awayUser?.username || 'Ismeretlen';
+                    const winnerName = isSoloTournament
+                        ? (actualWinnerUserId === updatedMatch.homeUserId ? homeTeamName : awayTeamName)
+                        : (actualWinnerId === updatedMatch.homeTeamId ? homeTeamName : awayTeamName);
+
+                    tasks.push(
+                        discordService.sendMatchResult({
+                            tournament: match.tournament.name,
+                            homeTeam: homeTeamName,
+                            awayTeam: awayTeamName,
+                            homeScore: updatedMatch.homeScore ?? 0,
+                            awayScore: updatedMatch.awayScore ?? 0,
+                            winner: winnerName,
+                        }, match.tournament.discordChannelId || 'matches')
+                    );
+                }
+
+                await Promise.allSettled(tasks);
+            } catch (bgErr) {
+                console.error('[MatchResult] Background notification/sync error:', bgErr);
+            }
+        })();
     })
 );
 
