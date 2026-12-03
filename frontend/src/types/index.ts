@@ -143,6 +143,12 @@ export interface Tournament {
         matches: number;
     };
     participantsCount?: number;
+    winner?: {
+        id: string;
+        name: string;
+        type: 'team' | 'user';
+        avatarUrl?: string | null;
+    } | null;
 }
 
 export interface TournamentEntry {
@@ -159,6 +165,12 @@ export interface TournamentEntry {
         avatarUrl?: string;
         elo?: number;
     };
+    participants?: {
+        id: string;
+        username: string;
+        displayName?: string;
+        avatarUrl?: string;
+    }[];
     seed?: number;
     matchesPlayed?: number;
     qualifierPoints?: number;

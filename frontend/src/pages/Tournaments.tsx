@@ -6,6 +6,7 @@ import {
   Users,
   Search,
   Tv,
+  Crown,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../hooks/useRedux";
 import { fetchTournaments } from "../store/slices/tournamentsSlice";
@@ -31,8 +32,8 @@ const statusLabels: Record<string, { label: string; colors: string; dot: string 
   },
   COMPLETED: {
     label: "Lezárult",
-    colors: "bg-slate-900/85 text-slate-300 border-slate-700/60",
-    dot: "bg-primary",
+    colors: "bg-[#1A170D]/90 text-[#F6B026] border-[#F6B026]/40",
+    dot: "bg-[#F6B026]",
   },
   CANCELLED: {
     label: "Törölve",
@@ -125,6 +126,38 @@ function TournamentCard({ tournament }: { tournament: Tournament }) {
           <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
             {tournament.description}
           </p>
+        )}
+
+        {/* Winner Banner for Completed Tournaments */}
+        {tournament.status === "COMPLETED" && tournament.winner && (
+          <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#F6B026]/10 border border-[#F6B026]/30">
+            <Crown size={15} className="text-[#F6B026] shrink-0" />
+            {tournament.winner.avatarUrl ? (
+              <img
+                src={tournament.winner.avatarUrl}
+                alt={tournament.winner.name}
+                className={`h-6 w-6 object-cover border border-[#F6B026]/50 shrink-0 ${
+                  tournament.winner.type === "user" ? "rounded-full" : "rounded"
+                }`}
+              />
+            ) : (
+              <div
+                className={`h-6 w-6 bg-[#F6B026]/20 text-[#F6B026] text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                  tournament.winner.type === "user" ? "rounded-full" : "rounded"
+                }`}
+              >
+                {(tournament.winner.name.charAt(0) || "?").toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#F6B026]/90 block leading-none">
+                Bajnok
+              </span>
+              <span className="text-sm font-display font-bold text-foreground truncate block leading-tight mt-0.5">
+                {tournament.winner.name}
+              </span>
+            </div>
+          </div>
         )}
 
         {/* Footer Meta + Subtle Fill Bar */}

@@ -7,7 +7,7 @@ import { getFederatedIdentities } from '../utils/keycloak-admin.js';
 import { processAndValidateImage } from '../utils/imageProcessor.js';
 import { notificationService } from '../services/notificationService.js';
 import { UserRole, TournamentStatus } from '../utils/enums.js';
-import { tournamentService } from '../services/tournamentService.js';
+import { tournamentService, resolveTournamentOutcomeFromMatches } from '../services/tournamentService.js';
 
 export const tournamentsRouter: Router = Router();
 
@@ -35,9 +35,71 @@ tournamentsRouter.get(
 
         const total = await prisma.tournament.count({ where });
 
+        // Resolve champion/winner for COMPLETED tournaments in a single batch query
+        const completedIds = tournaments
+            .filter((t) => t.status === 'COMPLETED')
+            .map((t) => t.id);
+
+        const winnerByTournamentId = new Map<
+            string,
+            { id: string; name: string; type: 'team' | 'user'; avatarUrl?: string | null }
+        >();
+
+        if (completedIds.length > 0) {
+            const completedMatches = await prisma.match.findMany({
+                where: {
+                    tournamentId: { in: completedIds },
+                    status: 'COMPLETED',
+                },
+                select: {
+                    tournamentId: true,
+                    round: true,
+                    position: true,
+                    bracketType: true,
+                    homeTeamId: true,
+                    awayTeamId: true,
+                    winnerId: true,
+                    homeUserId: true,
+                    awayUserId: true,
+                    winnerUserId: true,
+                    homeScore: true,
+                    awayScore: true,
+                    winner: { select: { id: true, name: true, logoUrl: true } },
+                    winnerUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+                    homeTeam: { select: { id: true, name: true, logoUrl: true } },
+                    awayTeam: { select: { id: true, name: true, logoUrl: true } },
+                    homeUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+                    awayUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+                },
+            });
+
+            const matchesByTournament = new Map<string, typeof completedMatches>();
+            for (const m of completedMatches) {
+                const list = matchesByTournament.get(m.tournamentId) ?? [];
+                list.push(m);
+                matchesByTournament.set(m.tournamentId, list);
+            }
+
+            for (const t of tournaments) {
+                if (t.status !== 'COMPLETED') continue;
+                const tMatches = matchesByTournament.get(t.id);
+                if (!tMatches || tMatches.length === 0) continue;
+
+                const { winner } = resolveTournamentOutcomeFromMatches(t.format, tMatches);
+                if (winner) {
+                    winnerByTournamentId.set(t.id, winner);
+                }
+            }
+        }
+
+        const tournamentsWithWinner = tournaments.map((t) => ({
+            ...t,
+            winner: winnerByTournamentId.get(t.id) ?? null,
+        }));
+
         res.json({
             success: true,
-            data: tournaments,
+            data: tournamentsWithWinner,
             pagination: {
                 page: parseInt(page as string),
                 limit: parseInt(limit as string),
@@ -166,6 +228,7 @@ tournamentsRouter.get(
                             },
                         },
                         user: { select: { id: true, username: true, displayName: true, avatarUrl: true, elo: true } },
+                        participants: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
                     },
                     orderBy: { seed: 'asc' },
                 },

@@ -50,6 +50,44 @@ export interface TopPlayerSummary {
   elo: number;
 }
 
+export interface LatestCompletedTournamentSummary {
+  id: string;
+  name: string;
+  imageUrl?: string | null;
+  format: string;
+  startDate: string;
+  endDate?: string | null;
+  game?: {
+    id: string;
+    name: string;
+    imageUrl?: string | null;
+    teamSize?: number | null;
+  } | null;
+  participantsCount?: number;
+  winner: {
+    id: string;
+    name: string;
+    type: 'team' | 'user';
+    avatarUrl?: string | null;
+    members?: {
+      id: string;
+      username: string;
+      displayName?: string | null;
+      avatarUrl?: string | null;
+    }[];
+  };
+  runnerUp?: {
+    id: string;
+    name: string;
+    type: 'team' | 'user';
+    avatarUrl?: string | null;
+  } | null;
+  finalScore?: {
+    homeScore: number | null;
+    awayScore: number | null;
+  } | null;
+}
+
 export interface Stats {
   activeTournaments: number;
   registeredUsers: number;
@@ -59,6 +97,7 @@ export interface Stats {
   featuredTournaments?: FeaturedTournamentSummary[];
   recentMatches?: RecentMatchSummary[];
   topPlayers?: TopPlayerSummary[];
+  latestCompletedTournament?: LatestCompletedTournamentSummary | null;
 }
 
 interface StatsState {

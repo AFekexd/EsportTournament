@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import prisma from '../lib/prisma.js';
+import { resolveTournamentOutcomeFromMatches } from '../services/tournamentService.js';
 
 const router: Router = Router();
 
@@ -29,6 +30,7 @@ router.get('/', async (req, res, next) => {
       recentMatches,
       topPlayers,
       availableComputersCount,
+      latestCompletedRaw,
     ] = await Promise.all([
       // Count active tournaments (REGISTRATION or IN_PROGRESS)
       prisma.tournament.count({
@@ -135,6 +137,53 @@ router.get('/', async (req, res, next) => {
           status: 'AVAILABLE',
         },
       }),
+      // Latest completed tournament with matches to resolve champion
+      prisma.tournament.findFirst({
+        where: {
+          status: 'COMPLETED',
+          matches: {
+            some: { status: 'COMPLETED' },
+          },
+        },
+        orderBy: [
+          { endDate: 'desc' },
+          { updatedAt: 'desc' },
+          { startDate: 'desc' },
+        ],
+        select: {
+          id: true,
+          name: true,
+          imageUrl: true,
+          format: true,
+          teamSize: true,
+          startDate: true,
+          endDate: true,
+          game: { select: { id: true, name: true, imageUrl: true, teamSize: true } },
+          _count: { select: { entries: true } },
+          matches: {
+            where: { status: 'COMPLETED' },
+            select: {
+              round: true,
+              position: true,
+              bracketType: true,
+              homeTeamId: true,
+              awayTeamId: true,
+              winnerId: true,
+              homeUserId: true,
+              awayUserId: true,
+              winnerUserId: true,
+              homeScore: true,
+              awayScore: true,
+              winner: { select: { id: true, name: true, logoUrl: true } },
+              winnerUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+              homeTeam: { select: { id: true, name: true, logoUrl: true } },
+              awayTeam: { select: { id: true, name: true, logoUrl: true } },
+              homeUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+              awayUser: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+            },
+          },
+        },
+      }),
     ]);
 
     // Prioritize IN_PROGRESS -> REGISTRATION -> COMPLETED
@@ -152,6 +201,73 @@ router.get('/', async (req, res, next) => {
       return acc;
     }, {} as Record<string, number>);
 
+    let latestCompletedTournament: any = null;
+    if (latestCompletedRaw) {
+      const outcome = resolveTournamentOutcomeFromMatches(
+        latestCompletedRaw.format,
+        latestCompletedRaw.matches
+      );
+
+      if (outcome.winner) {
+        let winnerMembers: Array<{
+          id: string;
+          username: string;
+          displayName?: string | null;
+          avatarUrl?: string | null;
+        }> = [];
+
+        if (outcome.winner.type === 'team') {
+          const entry = await prisma.tournamentEntry.findUnique({
+            where: {
+              tournamentId_teamId: {
+                tournamentId: latestCompletedRaw.id,
+                teamId: outcome.winner.id,
+              },
+            },
+            select: {
+              participants: {
+                select: { id: true, username: true, displayName: true, avatarUrl: true },
+              },
+              team: {
+                select: {
+                  members: {
+                    select: {
+                      user: {
+                        select: { id: true, username: true, displayName: true, avatarUrl: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+          if (entry?.participants && entry.participants.length > 0) {
+            winnerMembers = entry.participants;
+          } else if (entry?.team?.members) {
+            winnerMembers = entry.team.members.map((m) => m.user);
+          }
+        }
+
+        latestCompletedTournament = {
+          id: latestCompletedRaw.id,
+          name: latestCompletedRaw.name,
+          imageUrl: latestCompletedRaw.imageUrl,
+          format: latestCompletedRaw.format,
+          startDate: latestCompletedRaw.startDate,
+          endDate: latestCompletedRaw.endDate,
+          game: latestCompletedRaw.game,
+          participantsCount: latestCompletedRaw._count.entries,
+          winner: {
+            ...outcome.winner,
+            members: winnerMembers,
+          },
+          runnerUp: outcome.runnerUp,
+          finalScore: outcome.finalScore,
+        };
+      }
+    }
+
     cachedStats = {
       activeTournaments: activeTournamentsCount,
       registeredUsers: registeredUsersCount,
@@ -163,6 +279,7 @@ router.get('/', async (req, res, next) => {
       featuredTournaments,
       recentMatches,
       topPlayers,
+      latestCompletedTournament,
     };
     statsExpiry = Date.now() + STATS_TTL;
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
@@ -55,8 +55,11 @@ import {
   TournamentBracket,
   MatchEditModal,
   ManualBracketModal,
+  TournamentResultsHero,
+  TournamentResultsTab,
 } from "../components/tournament";
 import type { ManualBracketPayload } from "../components/tournament";
+import { computeTournamentResults } from "../utils/tournamentResults";
 import type { Match } from "../types";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModal } from "../components/common/ConfirmationModal";
@@ -83,7 +86,7 @@ const statusLabels: Record<
   },
   COMPLETED: {
     label: "Befejezett",
-    class: "bg-primary/30 text-primary border-blue-500/50",
+    class: "bg-[#F6B026]/15 text-[#F6B026] border-[#F6B026]/40",
     icon: Trophy,
   },
   CANCELLED: {
@@ -238,10 +241,27 @@ export function TournamentDetailPage() {
   const [searchedUsers, setSearchedUsers] = useState<any[]>([]);
   const [targetUserId, setTargetUserId] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"info" | "bracket" | "qualifier">(
-    "info",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "results" | "info" | "bracket" | "qualifier"
+  >("info");
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const tournamentResults = useMemo(
+    () => (currentTournament ? computeTournamentResults(currentTournament) : null),
+    [currentTournament],
+  );
+
+  // Switch back to info if a tournament is reopened from COMPLETED
+  useEffect(() => {
+    if (
+      currentTournament &&
+      currentTournament.status !== "COMPLETED" &&
+      activeTab === "results"
+    ) {
+      setActiveTab("info");
+    }
+  }, [currentTournament?.status, activeTab]);
 
   // Qualifier editing state
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -997,7 +1017,23 @@ export function TournamentDetailPage() {
       })()}
 
       <div className="container mx-auto px-4">
-        {/* Stats Grid */}
+        {/* Completed Tournament Results Hero Podium */}
+        {currentTournament.status === "COMPLETED" && tournamentResults && (
+          <TournamentResultsHero
+            tournament={currentTournament}
+            results={tournamentResults}
+            onViewFullStandings={() => {
+              setActiveTab("results");
+              setTimeout(() => {
+                tabsRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                });
+              }, 50);
+            }}
+          />
+        )}
+
         {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
           <div className="tactical-card p-6 rounded-lg border border-border shadow-lg flex items-center gap-4 hover:border-primary/50 transition-colors group">
@@ -1105,8 +1141,20 @@ export function TournamentDetailPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex justify-center mb-8">
+        <div ref={tabsRef} className="flex justify-center mb-8 scroll-mt-24">
           <div className="bg-secondary/80 p-1 rounded border border-border inline-flex overflow-x-auto max-w-full font-mono">
+            {currentTournament.status === "COMPLETED" && (
+              <button
+                className={`px-4 md:px-6 py-2 rounded text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 ${activeTab === "results"
+                  ? "bg-[#F6B026] text-[#090E16] shadow-sm shadow-[#F6B026]/20"
+                  : "text-[#F6B026] hover:text-foreground"
+                  }`}
+                onClick={() => setActiveTab("results")}
+              >
+                <Trophy size={13} />
+                Eredmények
+              </button>
+            )}
             <button
               className={`px-4 md:px-6 py-2 rounded text-xs font-bold uppercase tracking-wider transition-all ${activeTab === "info"
                 ? "bg-primary text-primary-foreground shadow-sm shadow-primary/20"
@@ -1140,6 +1188,20 @@ export function TournamentDetailPage() {
         </div>
 
         {/* Content */}
+        {activeTab === "results" &&
+          currentTournament.status === "COMPLETED" &&
+          tournamentResults && (
+            <TournamentResultsTab
+              tournament={currentTournament}
+              results={tournamentResults}
+              onMatchClick={
+                user?.role === "ADMIN" || user?.role === "ORGANIZER"
+                  ? handleMatchClick
+                  : undefined
+              }
+            />
+          )}
+
         {activeTab === "info" && (
           <div className="space-y-8">
             {/* Description Section */}

@@ -11,6 +11,7 @@ import {
   Medal,
   LogIn,
   ScrollText,
+  Crown,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export function HomePage() {
   const recentMatches = stats?.recentMatches || [];
   const topPlayers = stats?.topPlayers || [];
   const availableComputers = stats?.availableComputers ?? 10;
+  const latestChampion = stats?.latestCompletedTournament ?? null;
 
   const metrics = [
     {
@@ -308,6 +310,167 @@ export function HomePage() {
           );
         })}
       </section>
+
+      {/* Latest Completed Tournament Champion Showcase */}
+      {latestChampion && (
+        <section
+          aria-label="Legutóbbi verseny győztese"
+          className="relative overflow-hidden rounded-2xl border border-[#F6B026]/35 bg-card"
+        >
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-[#F6B026] to-transparent"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -left-16 top-1/2 -translate-y-1/2 h-56 w-56 rounded-full bg-[#F6B026]/10 blur-3xl"
+            aria-hidden="true"
+          />
+
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6 p-5 sm:p-6">
+            {/* Left: Winner Identity + Roster */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0">
+              <Link
+                to={
+                  latestChampion.winner.type === "team"
+                    ? `/teams/${latestChampion.winner.id}`
+                    : `/profile/${latestChampion.winner.id}`
+                }
+                className="group relative shrink-0 self-start sm:self-center"
+              >
+                {latestChampion.winner.avatarUrl ? (
+                  <img
+                    src={latestChampion.winner.avatarUrl}
+                    alt={latestChampion.winner.name}
+                    className={`h-16 w-16 sm:h-20 sm:w-20 object-cover ring-2 ring-[#F6B026]/75 bg-secondary transition-transform duration-200 group-hover:scale-105 ${
+                      latestChampion.winner.type === "user"
+                        ? "rounded-full"
+                        : "rounded-xl"
+                    }`}
+                  />
+                ) : (
+                  <div
+                    className={`h-16 w-16 sm:h-20 sm:w-20 ring-2 ring-[#F6B026]/75 bg-[#F6B026]/15 text-[#F6B026] font-display font-bold text-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
+                      latestChampion.winner.type === "user"
+                        ? "rounded-full"
+                        : "rounded-xl"
+                    }`}
+                  >
+                    {(latestChampion.winner.name.charAt(0) || "?").toUpperCase()}
+                  </div>
+                )}
+                <span className="absolute -top-2 -right-2 h-7 w-7 rounded-full bg-[#090E16] border border-[#F6B026]/60 flex items-center justify-center text-[#F6B026] shadow">
+                  <Crown className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F6B026]/15 border border-[#F6B026]/35 text-[#F6B026] font-mono text-[11px] font-bold uppercase tracking-wider">
+                    <Crown className="h-3 w-3" />
+                    Utolsó verseny bajnoka
+                  </span>
+                  {latestChampion.game?.name && (
+                    <span className="text-xs font-medium text-accent">
+                      {latestChampion.game.name}
+                    </span>
+                  )}
+                  <span className="text-xs text-muted-foreground">•</span>
+                  <Link
+                    to={`/tournaments/${latestChampion.id}`}
+                    className="text-xs text-muted-foreground hover:text-foreground transition-colors truncate max-w-[240px]"
+                  >
+                    {latestChampion.name}
+                  </Link>
+                </div>
+
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <Link
+                    to={
+                      latestChampion.winner.type === "team"
+                        ? `/teams/${latestChampion.winner.id}`
+                        : `/profile/${latestChampion.winner.id}`
+                    }
+                    className="font-display text-2xl sm:text-3xl font-extrabold text-foreground hover:text-[#F6B026] transition-colors truncate max-w-full"
+                  >
+                    {latestChampion.winner.name}
+                  </Link>
+
+                  {latestChampion.runnerUp && (
+                    <span className="text-xs font-mono text-muted-foreground">
+                      Döntős:{" "}
+                      <span className="text-foreground/85 font-semibold">
+                        {latestChampion.runnerUp.name}
+                      </span>
+                      {latestChampion.finalScore &&
+                        latestChampion.finalScore.homeScore !== null &&
+                        latestChampion.finalScore.awayScore !== null && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground tabular-nums">
+                            {latestChampion.finalScore.homeScore}:
+                            {latestChampion.finalScore.awayScore}
+                          </span>
+                        )}
+                    </span>
+                  )}
+                </div>
+
+                {latestChampion.winner.type === "team" &&
+                  latestChampion.winner.members &&
+                  latestChampion.winner.members.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {latestChampion.winner.members.slice(0, 6).map((m) => (
+                        <Link
+                          key={m.id}
+                          to={`/profile/${m.id}`}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary/80 hover:bg-secondary border border-border/80 text-xs text-foreground/90 hover:text-primary transition-colors max-w-[140px]"
+                        >
+                          {m.avatarUrl ? (
+                            <img
+                              src={m.avatarUrl}
+                              alt=""
+                              className="h-3.5 w-3.5 rounded-full object-cover shrink-0"
+                            />
+                          ) : (
+                            <span className="h-3.5 w-3.5 rounded-full bg-primary/20 text-primary text-[9px] font-bold flex items-center justify-center shrink-0">
+                              {(m.displayName || m.username)
+                                .charAt(0)
+                                .toUpperCase()}
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {m.displayName || m.username}
+                          </span>
+                        </Link>
+                      ))}
+                      {latestChampion.winner.members.length > 6 && (
+                        <span className="text-xs font-mono text-muted-foreground">
+                          +{latestChampion.winner.members.length - 6}
+                        </span>
+                      )}
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            {/* Right: CTA to Tournament Results */}
+            <div className="flex items-center gap-3 shrink-0">
+              <Button
+                asChild
+                variant="outline"
+                className="border-[#F6B026]/40 bg-[#F6B026]/10 hover:bg-[#F6B026]/20 text-[#F6B026] font-mono text-xs font-bold uppercase tracking-wider h-10 px-4"
+              >
+                <Link
+                  to={`/tournaments/${latestChampion.id}`}
+                  className="flex items-center gap-2"
+                >
+                  <Trophy className="h-4 w-4" />
+                  <span>Eredmények</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Main Live Hub Grid: Recent Matches & Tournaments + Top Players */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
