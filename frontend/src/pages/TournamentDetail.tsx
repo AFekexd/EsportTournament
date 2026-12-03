@@ -712,38 +712,37 @@ export function TournamentDetailPage() {
 
   return (
     <div className="min-h-screen pb-12">
-      <div className="relative min-h-[350px] md:min-h-[450px] w-full mb-8 group">
-        <div className="absolute inset-0 overflow-hidden rounded-b-3xl">
+      <div className="relative min-h-[280px] md:min-h-[340px] w-full mb-8 group flex flex-col justify-end">
+        <div className="absolute inset-0 overflow-hidden rounded-b-3xl border-b border-border/50">
           {currentTournament.imageUrl ? (
             <img
               src={currentTournament.imageUrl}
               alt={currentTournament.name}
-              className="w-full h-full object-cover filter brightness-[0.4] group-hover:brightness-[0.45] transition-all duration-700"
+              className="w-full h-full object-cover object-center filter brightness-[0.5] group-hover:brightness-[0.55] transition-all duration-700"
             />
           ) : currentTournament.game?.imageUrl ? (
             <img
               src={currentTournament.game.imageUrl}
               alt={currentTournament.game.name}
-              className="w-full h-full object-cover filter brightness-[0.4] group-hover:brightness-[0.45] transition-all duration-700"
+              className="w-full h-full object-cover object-center filter brightness-[0.5] group-hover:brightness-[0.55] transition-all duration-700"
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-card to-background" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-card via-background to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/55 to-background/20" />
         </div>
 
-        <div className="container mx-auto px-4 h-full relative flex flex-col justify-end pb-8">
-          <Link
-            to="/tournaments"
-            className="absolute top-8 left-4 md:left-4 inline-flex items-center gap-2 text-muted-foreground hover:text-foreground bg-[#121824]/90 backdrop-blur-md px-3 py-1.5 rounded border border-border/80 transition-all font-mono text-xs uppercase tracking-wider z-20"
-          >
-            <ArrowLeft size={14} />
-            <span className="hidden md:inline">Vissza a versenyekhez</span>
-            <span className="md:hidden">Vissza</span>
-          </Link>
+        <Link
+          to="/tournaments"
+          className="absolute top-6 left-4 md:left-6 inline-flex items-center gap-2 text-muted-foreground hover:text-foreground bg-[#121824]/90 backdrop-blur-md px-3 py-1.5 rounded border border-border/80 transition-all font-mono text-xs uppercase tracking-wider z-20"
+        >
+          <ArrowLeft size={14} />
+          <span className="hidden md:inline">Vissza a versenyekhez</span>
+          <span className="md:hidden">Vissza</span>
+        </Link>
 
-          {/* Top Right Actions */}
-          <div className="absolute top-8 right-4 md:right-4 flex items-center gap-2 z-20">
+        {/* Top Right Actions */}
+        <div className="absolute top-6 right-4 md:right-6 flex items-center gap-2 z-20">
             {(user?.role === "ADMIN" || user?.role === "ORGANIZER") && (
               <>
                 <Button
@@ -803,9 +802,10 @@ export function TournamentDetailPage() {
                 <Trash2 size={15} />
               </Button>
             )}
-          </div>
+        </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-end gap-6 mt-20">
+        <div className="container mx-auto px-4 relative z-10 pt-20 pb-8">
+          <div className="flex flex-col lg:flex-row lg:items-end gap-6">
             {/* Left Content */}
             <div className="flex-grow space-y-4">
               {/* Badges Row */}
